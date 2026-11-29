@@ -5,10 +5,12 @@ import { Either, Exit, IO, Left, List, Map, None, Obj, Option, Right, Some, Stac
 import { TracedOption } from "@/traced"
 
 /**
- * `fold` and `match` on a sum type take branches of different types (#653). The result is
- * `Unify<U, V>`: the wider branch type when one contains the other, so every call that compiled
- * before keeps its inferred type, and `U | V` otherwise. It is one signature, not an overload
- * pair, because TypeScript can't call an overloaded method on a union receiver.
+ * `fold` and `match` on a sum type take branches of different types (#653). The result is the
+ * union of the branch types, as in Effect's `Option.match`. Each branch's return is also checked
+ * against the other branches' types without inferring from them (`NoInfer`), so a branch such as
+ * `(v) => Right(v)` picks up its `Left` type from a sibling `Left<string, number>(...)`. It is one
+ * signature, not an overload pair, because TypeScript can't call an overloaded method on a union
+ * receiver.
  */
 
 type Forbidden = { readonly _tag: "Forbidden" }
@@ -185,10 +187,10 @@ describe("fold and match keep the types they inferred before", () => {
     ).toEqualTypeOf<number>()
     expectTypeOf(
       Try(() => 1).fold(
-        () => [],
-        (n) => [n],
+        () => "none",
+        (n) => String(n),
       ),
-    ).toEqualTypeOf<number[]>()
+    ).toEqualTypeOf<string>()
     const exit: Exit<Missing, number> = Exit.succeed(1)
     expectTypeOf(
       exit.fold(
@@ -204,16 +206,87 @@ describe("fold and match keep the types they inferred before", () => {
     ).toEqualTypeOf<IOType<never, never, number>>()
   })
 
-  it("keeps an empty array branch and an element branch as one array type", () => {
-    const folded = o.fold(
+  it("types an empty array branch as never[], unless given a type argument", () => {
+    const bare = o.fold(
+      () => [],
+      (v) => [v],
+    )
+    expectTypeOf(bare).toEqualTypeOf<never[] | number[]>()
+    const folded = o.fold<number[]>(
       () => [],
       (v) => [v],
     )
     expectTypeOf(folded).toEqualTypeOf<number[]>()
     expect(folded.includes(1)).toBe(true)
-    const matched = List<number>([]).match({ Empty: () => [], NonEmpty: (vs) => vs })
+    const matched = List<number>([]).match<number[]>({ Empty: () => [], NonEmpty: (vs) => vs })
     expectTypeOf(matched).toEqualTypeOf<number[]>()
     expect(matched.includes(1)).toBe(false)
+  })
+
+  it("types a branch from its sibling, so Right(v) keeps the Left type", () => {
+    const fromNone = o.fold(
+      () => Left<string, number>("missing"),
+      (v) => Right(v),
+    )
+    expect(
+      fromNone
+        .mapLeft((l) => l.length)
+        .fold(
+          (n) => -n,
+          (v) => v,
+        ),
+    ).toBe(1)
+
+    const either: Either<string, number> = Either.right(2)
+    const both = either.fold(
+      (l) => Left<string, number>(l),
+      (r) => Right(r * 2),
+    )
+    expect(
+      both
+        .mapLeft((l) => l.length)
+        .fold(
+          (n) => -n,
+          (v) => v,
+        ),
+    ).toBe(4)
+
+    const keysReversed = o.match({ None: () => Left<string, number>("x"), Some: (v) => Right(v) })
+    expect(
+      keysReversed
+        .mapLeft((l) => l.length)
+        .fold(
+          (n) => -n,
+          (v) => v,
+        ),
+    ).toBe(1)
+  })
+
+  it("keeps a generic caller's type readable", () => {
+    const orUndefined = <T>(x: Option<T>) =>
+      x.fold(
+        () => undefined,
+        (v) => v,
+      )
+    expectTypeOf(orUndefined<number>).returns.toEqualTypeOf<number | undefined>()
+  })
+
+  it("needs a type argument for a void branch against a non-void one", () => {
+    const seen: number[] = []
+    const bare = (): void =>
+      // @ts-expect-error number | void is not void
+      o.fold(
+        () => {},
+        (v) => seen.push(v),
+      )
+    const typed = (): void =>
+      o.fold<void>(
+        () => {},
+        (v) => seen.push(v),
+      )
+    bare()
+    typed()
+    expect(seen).toEqual([1, 1])
   })
 })
 

@@ -6,6 +6,12 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **Breaking: `fold` and `match` take branches of different types** (#653). Before, both branches had to return one type, inferred from the first, so `Option(row).fold(() => IO.fail(err), (r) => IO.succeed(r.name))` failed with "Type 'IO<never, never, string>' is not assignable to type 'IO<never, Forbidden, never>'" until the call had a type argument. Now the result is the union of the branch types, as in Effect's `Option.match`: `IO<never, Forbidden, never> | IO<never, never, string>`, which assigns to `IO<never, Forbidden, string>` and works with `flatMap` and `yield*`.
+  - **Covers** `fold` and `match` on `Option`, `Either`, `Try`, `Exit` (every handler) and `IO`, `fold` on `Obj` and `TracedOption`, and `match` on `List`, `Map` and `Stack`. The reduce-style `fold(initial, fn)` on collections is unchanged.
+  - **A branch still takes its type from its sibling**, so `o.fold(() => Left<string, number>("x"), (v) => Right(v))` is still a `string`-left `Either`, and `mapLeft((l) => l.length)` compiles.
+  - **What breaks:** a branch that relied on the other's type to widen. `fold(() => [], (v) => [v])` is now `never[] | number[]`, so `.push(1)` fails; a void branch against a non-void one, under a `void` return type, fails with "Type 'number | void' is not assignable to type 'void'". One type argument restores the old behavior for both branches: `fold<number[]>(...)`, `fold<void>(...)`.
+  - **Not covered:** branches that need different services, such as `IO.fail(err)` against a `Db.query(...)`, because IO isn't covariant in `R` (#654).
+
 ## 2.3.0 - 2026-11-28
 
 - **New package: `functype-hono`.** Hono for functype, on both sides of the wire.

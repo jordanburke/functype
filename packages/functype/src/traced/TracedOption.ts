@@ -1,7 +1,5 @@
 import { type A as Hole, define, type Mutable } from "@/internal/define"
-import { unify } from "@/internal/unify"
 import type { Option } from "@/option/Option"
-import type { Unify } from "@/types"
 
 import type { TraceOp } from "./TraceEvent.js"
 import type { Tracer } from "./Tracer.js"
@@ -46,7 +44,7 @@ export type TracedOption<A> = {
   map<B>(f: (a: A) => B, label?: string): TracedOption<B>
   flatMap<B>(f: (a: A) => Option<B>, label?: string): TracedOption<B>
   filter(predicate: (a: A) => boolean, label?: string): TracedOption<A>
-  fold<B, C = B>(onNone: () => B, onSome: (a: A) => C, label?: string): Unify<B, C>
+  fold<B, C = B>(onNone: () => B | NoInfer<C>, onSome: (a: A) => C | NoInfer<B>, label?: string): B | C
   getOrElse<B = never>(defaultValue: () => A | B, label?: string): A | B
   unwrap(): Option<A>
 }
@@ -109,9 +107,9 @@ const TracedOptionProto = define<TracedOptionOf<Hole>, "_tag" | "inner" | "trace
       return TracedOption(out, this.tracer, this.spanId, emit(this, "filter", variantOf(out), label, { kept }))
     },
 
-    fold<B, C>(onNone: () => B, onSome: (a: Hole) => C, label?: string): Unify<B, C> {
+    fold(onNone, onSome, label) {
       emit(this, "fold", undefined, label)
-      return unify(this.inner.fold(onNone, onSome))
+      return this.inner.fold(onNone, onSome)
     },
 
     getOrElse(defaultValue, label) {

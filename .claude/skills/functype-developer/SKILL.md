@@ -307,7 +307,7 @@ When implementing interfaces, refer to this checklist:
 
 **Foldable:**
 
-- [ ] `fold<B, C = B>(onEmpty: () => B, onValue: (value: A) => C): Unify<B, C>`. One signature, not overloads: TypeScript can't call an overloaded method on a union receiver. The prototype's implementation returns `unify(...)` from `@/internal/unify`.
+- [ ] `fold<B, C = B>(onEmpty: () => B | NoInfer<C>, onValue: (value: A) => C | NoInfer<B>): B | C`. One signature, not overloads: TypeScript can't call an overloaded method on a union receiver. `NoInfer` lets each branch take its type from the other, so `(v) => Right(v)` keeps a sibling's `Left` type.
 - [ ] `foldLeft<B>(z: B): (op: (b: B, a: A) => B) => B`
 - [ ] `foldRight<B>(z: B): (op: (a: A, b: B) => B) => B`
 

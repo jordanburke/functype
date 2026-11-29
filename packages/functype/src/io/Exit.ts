@@ -3,10 +3,9 @@ import type { Either } from "@/either/Either"
 import { Left, Right } from "@/either/Either"
 import { type A as AnyA, type B as AnyE, define, type Mutable } from "@/internal/define"
 import { safeStringify } from "@/internal/stringify"
-import { unify } from "@/internal/unify"
 import type { Option } from "@/option/Option"
 import { None, Some } from "@/option/Option"
-import type { Type, Unify } from "@/types"
+import type { Type } from "@/types"
 
 /**
  * Exit type module - represents the outcome of running an IO effect.
@@ -75,11 +74,11 @@ export interface ExitBase<E extends Type, A extends Type> {
    * when the distinction matters; note the value it receives is `unknown`, not `E`.
    */
   fold<T, U = T, V = T, W = T>(
-    onFailure: (e: E) => T,
-    onSuccess: (a: A) => U,
-    onInterrupted?: (fiberId: string) => V,
-    onDie?: (defect: unknown) => W,
-  ): Unify<T, Unify<U, Unify<V, W>>>
+    onFailure: (e: E) => T | NoInfer<U | V | W>,
+    onSuccess: (a: A) => U | NoInfer<T | V | W>,
+    onInterrupted?: (fiberId: string) => V | NoInfer<T | U | W>,
+    onDie?: (defect: unknown) => W | NoInfer<T | U | V>,
+  ): T | U | V | W
 
   /**
    * Pattern matches over the Exit with object patterns.
@@ -88,11 +87,11 @@ export interface ExitBase<E extends Type, A extends Type> {
    * falls back to `Failure` when absent.
    */
   match<T, U = T, V = T, W = T>(patterns: {
-    Success: (value: A) => T
-    Failure: (error: E) => U
-    Interrupted: (fiberId: string) => V
-    Die?: (defect: unknown) => W
-  }): Unify<T, Unify<U, Unify<V, W>>>
+    Success: (value: A) => T | NoInfer<U | V | W>
+    Failure: (error: E) => U | NoInfer<T | V | W>
+    Interrupted: (fiberId: string) => V | NoInfer<T | U | W>
+    Die?: (defect: unknown) => W | NoInfer<T | U | V>
+  }): T | U | V | W
 
   /**
    * Returns the success value or throws
@@ -222,16 +221,11 @@ const SuccessProto = define<SuccessExitOf<AnyE, AnyA>>()("Success", {
   flatMap(f) {
     return f(this.value)
   },
-  fold<T, U, V, W>(_onFailure: (e: AnyE) => T, onSuccess: (a: AnyA) => U): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(onSuccess(this.value))
+  fold(_onFailure, onSuccess) {
+    return onSuccess(this.value)
   },
-  match<T, U, V, W>(patterns: {
-    Success: (value: AnyA) => T
-    Failure: (error: AnyE) => U
-    Interrupted: (fiberId: string) => V
-    Die?: (defect: unknown) => W
-  }): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(patterns.Success(this.value))
+  match(patterns) {
+    return patterns.Success(this.value)
   },
   orThrow() {
     return this.value
@@ -283,16 +277,11 @@ const FailureProto = define<FailureExitOf<AnyE, AnyA>, "_tag" | "error">()("Fail
   flatMap() {
     return FailureExit(this.error)
   },
-  fold<T, U, V, W>(onFailure: (e: AnyE) => T): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(onFailure(this.error))
+  fold(onFailure) {
+    return onFailure(this.error)
   },
-  match<T, U, V, W>(patterns: {
-    Success: (value: AnyA) => T
-    Failure: (error: AnyE) => U
-    Interrupted: (fiberId: string) => V
-    Die?: (defect: unknown) => W
-  }): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(patterns.Failure(this.error))
+  match(patterns) {
+    return patterns.Failure(this.error)
   },
   orThrow() {
     throw this.error
@@ -355,21 +344,11 @@ const DieProto = define<DieExitOf<AnyE, AnyA>, "_tag" | "defect">()("Die", {
   flatMap() {
     return DieExit(this.defect)
   },
-  fold<T, U, V, W>(
-    onFailure: (e: AnyE) => T,
-    _onSuccess: (a: AnyA) => U,
-    _onInterrupted?: (fiberId: string) => V,
-    onDie?: (defect: unknown) => W,
-  ): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(onDie ? onDie(this.defect) : onFailure(this.defect as AnyE))
+  fold(onFailure, _onSuccess, _onInterrupted, onDie) {
+    return onDie ? onDie(this.defect) : onFailure(this.defect as AnyE)
   },
-  match<T, U, V, W>(patterns: {
-    Success: (value: AnyA) => T
-    Failure: (error: AnyE) => U
-    Interrupted: (fiberId: string) => V
-    Die?: (defect: unknown) => W
-  }): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(patterns.Die ? patterns.Die(this.defect) : patterns.Failure(this.defect as AnyE))
+  match(patterns) {
+    return patterns.Die ? patterns.Die(this.defect) : patterns.Failure(this.defect as AnyE)
   },
   orThrow() {
     throw this.defect
@@ -421,21 +400,12 @@ const InterruptedProto = define<InterruptedExitOf<AnyE, AnyA>, "_tag" | "fiberId
   flatMap() {
     return InterruptedExit(this.fiberId)
   },
-  fold<T, U, V, W>(
-    _onFailure: (e: AnyE) => T,
-    _onSuccess: (a: AnyA) => U,
-    onInterrupted?: (fiberId: string) => V,
-  ): Unify<T, Unify<U, Unify<V, W>>> {
-    if (onInterrupted) return unify(onInterrupted(this.fiberId))
+  fold(_onFailure, _onSuccess, onInterrupted) {
+    if (onInterrupted) return onInterrupted(this.fiberId)
     throw interruptedError(this.fiberId)
   },
-  match<T, U, V, W>(patterns: {
-    Success: (value: AnyA) => T
-    Failure: (error: AnyE) => U
-    Interrupted: (fiberId: string) => V
-    Die?: (defect: unknown) => W
-  }): Unify<T, Unify<U, Unify<V, W>>> {
-    return unify(patterns.Interrupted(this.fiberId))
+  match(patterns) {
+    return patterns.Interrupted(this.fiberId)
   },
   orThrow() {
     throw interruptedError(this.fiberId)

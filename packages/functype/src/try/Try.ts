@@ -7,7 +7,6 @@ import type { FunctypeSum } from "@/functype"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, define, type Mutable } from "@/internal/define"
 import { showValue } from "@/internal/stringify"
-import { unify } from "@/internal/unify"
 import { List } from "@/list"
 import { Option, Some } from "@/option"
 import type { Pipe } from "@/pipe"
@@ -22,7 +21,7 @@ import {
   serializeError,
 } from "@/serialization"
 import type { Promisable } from "@/typeclass"
-import type { Type, Unify } from "@/types"
+import type { Type } from "@/types"
 
 /**
  * Possible types of Try instances
@@ -95,7 +94,10 @@ export interface TryBase<out T>
    * @param onSuccess - Function to apply if the Try is Success
    * @returns The result of applying the appropriate function
    */
-  fold<U extends Type, V extends Type = U>(onFailure: (error: Error) => U, onSuccess: (value: T) => V): Unify<U, V>
+  fold<U extends Type, V extends Type = U>(
+    onFailure: (error: Error) => U | NoInfer<V>,
+    onSuccess: (value: T) => V | NoInfer<U>,
+  ): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise.
@@ -110,7 +112,7 @@ export interface TryBase<out T>
    * @param patterns - Object with handler functions for Success and Failure variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Success: (value: T) => R; Failure: (error: Error) => S }): Unify<R, S>
+  match<R, S = R>(patterns: { Success: (value: T) => R | NoInfer<S>; Failure: (error: Error) => S | NoInfer<R> }): R | S
   /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is `Try<T | U>`, matching
@@ -207,14 +209,14 @@ const SuccessProto = define<SuccessOf<A>>()("Success", {
   async flatMapAsync(f) {
     return f(this.value)
   },
-  fold<U, V>(_onFailure: (error: Error) => U, onSuccess: (value: A) => V): Unify<U, V> {
-    return unify(onSuccess(this.value))
+  fold(_onFailure, onSuccess) {
+    return onSuccess(this.value)
   },
   async foldAsync(_onFailure, onSuccess) {
     return onSuccess(this.value)
   },
-  match<R, S>(patterns: { Success: (value: A) => R; Failure: (error: Error) => S }): Unify<R, S> {
-    return unify(patterns.Success(this.value))
+  match(patterns) {
+    return patterns.Success(this.value)
   },
   recover() {
     return this
@@ -326,14 +328,14 @@ const FailureProto = define<FailureOf<A>>()("Failure", {
   flatMapAsync() {
     return Promise.resolve(Failure(this.error))
   },
-  fold<U, V>(onFailure: (error: Error) => U): Unify<U, V> {
-    return unify(onFailure(this.error))
+  fold(onFailure) {
+    return onFailure(this.error)
   },
   async foldAsync(onFailure) {
     return onFailure(this.error)
   },
-  match<R, S>(patterns: { Success: (value: A) => R; Failure: (error: Error) => S }): Unify<R, S> {
-    return unify(patterns.Failure(this.error))
+  match(patterns) {
+    return patterns.Failure(this.error)
   },
   recover(f) {
     return Try(() => f(this.error))
