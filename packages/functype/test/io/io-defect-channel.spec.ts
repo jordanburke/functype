@@ -287,8 +287,10 @@ describe("defects are distinguishable from typed failures", () => {
     it("catchDefect doesn't run in a cancelled interruptOn region", async () => {
       const controller = new AbortController()
       let ran = false
-      const exit = await IO.sync(() => controller.abort())
-        .flatMap(() => dies())
+      const exit = await IO.sync<number>(() => {
+        controller.abort()
+        throw new Error("defect")
+      })
         .catchDefect(() => {
           ran = true
           return IO.succeed(1)
