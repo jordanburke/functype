@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+## 2.3.0 - 2026-11-28
+
 - **New package: `functype-hono`.** Hono for functype, on both sides of the wire.
   - `respond(io, { ok, err }, { signal? })` turns an `IO` into a Hono response: a success goes to `ok`, a typed failure to `err`, and a defect is rethrown to `app.onError`. The handler returns the union of both, so Hono's RPC client still types every status's body. `ok` and `err` must return Hono's typed responses (`c.json`, `c.text`, `c.body`, `c.redirect`); a plain `Response` would erase the client's types, so it doesn't compile.
   - `call(request, toError?)` from `functype-hono/client` runs an RPC client call as an `IO`. A 2xx gives the route's typed body for `c.json` and `c.text` routes (`null` for 204 and 205, and `unknown` for a non-null `c.body`, a plain `Response` or a proxied `fetch`, whose content type is up to the route, and for a route with a redirect, since `fetch` follows it), and anything else a `CallError`: `Unreachable`, `HttpError` with the status and body, or `InvalidBody`. A cancelled run aborts the fetch and ends interrupted.
