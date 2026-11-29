@@ -20,8 +20,8 @@ That's it. `pnpm release` bumps all 10 packages, runs every safety gate locally,
 
 Majors are rare, and minors are finite: the eslint mirror encodes functype's minor in two digits, so functype can't pass minor 99 on one major (see Eslint mirror encoding). Pick the smallest level that fits:
 
-- **`patch`** — the release changes only extension packages (`functype-os`, `functype-log`, `functype-react`, `functype-eval`, `functype-kysely`, `functype-hono`, `functype-mcp-server`), whether a fix or a feature, or fixes a bug in core. The family still bumps together, so core republishes unchanged. Name the package in each CHANGELOG entry, such as "**functype-kysely:** …", so a reader can tell core didn't change.
-- **`minor`** — the release changes functype core's API or behavior. A type or behavior change that needs a one-line fix in consuming code ships here, labeled "Changed" with the fix, not as a major.
+- **`patch`** — the release fixes a bug, in any package, or changes only packages other than core (the extensions `functype-os`, `functype-log`, `functype-react`, `functype-eval`, `functype-kysely`, `functype-hono`, `functype-mcp-server`, or the eslint pair), whether a fix or a feature. A bug fix makes the code do what its docs and types already say. The family still bumps together, so when core has no change it republishes unchanged. Name the package in each CHANGELOG entry, such as "**functype-kysely:** …", so a reader can tell what changed.
+- **`minor`** — the release adds to or changes functype core's API, or changes its documented behavior. A type or behavior change that needs a one-line fix in consuming code ships here, labeled "Changed" with the fix, not as a major.
 - **`major`** — only when the maintainer names one. See Major bumps.
 
 The rule is about which package changed, so an extension feature in a patch is deliberate: it is additive, `^` ranges take it either way, and keeping core's minor still means "core changed".
