@@ -16,6 +16,16 @@ git push --follow-tags    # → triggers CI publish
 
 That's it. `pnpm release` bumps all 10 packages, runs every safety gate locally, cuts the CHANGELOG `## Unreleased` section into a dated version header, commits, and tags `vX.Y.Z`. Pushing the tag triggers `.github/workflows/publish.yml` which validates again, runs `check-publish-safety`, and publishes any package whose version npm doesn't have yet.
 
+## Choosing the level
+
+Majors are rare, and minors are finite: the eslint mirror encodes functype's minor in two digits, so functype can't pass minor 99 on one major (see Eslint mirror encoding). Pick the smallest level that fits:
+
+- **`patch`** — the release fixes a bug, in any package, or changes only packages other than core (the extensions `functype-os`, `functype-log`, `functype-react`, `functype-eval`, `functype-kysely`, `functype-hono`, `functype-mcp-server`, or the eslint pair), whether a fix or a feature. A bug fix makes the code do what its docs and types already say. The family still bumps together, so when core has no change it republishes unchanged. Name the package in each CHANGELOG entry, such as "**functype-kysely:** …", so a reader can tell what changed.
+- **`minor`** — the release adds to or changes functype core's API, or changes its documented behavior. A type or behavior change that needs a one-line fix in consuming code ships here, labeled "Changed" with the fix, not as a major.
+- **`major`** — only when the maintainer names one. See Major bumps.
+
+The rule is about which package changed, so an extension feature in a patch is deliberate: it is additive, `^` ranges take it either way, and keeping core's minor still means "core changed".
+
 ## What `pnpm release` does
 
 1. **Preflight** — verifies the working tree is clean, you're on `main` or a `release/<major>.x` branch, and that branch is in sync with its `origin` copy.
