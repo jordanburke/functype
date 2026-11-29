@@ -37,7 +37,7 @@ That's it. `pnpm release` bumps all 10 packages, runs every safety gate locally,
 4. **Verify the release installs** — `pnpm verify-published` (see below). The GitHub release is created only after it passes.
 5. **GitHub release** — creates a release entry with auto-generated notes from commits between this tag and the previous one.
 
-OIDC trusted publishing produces npm provenance attestations for `functype`, `functype-os`, `functype-log`, `functype-react`. `functype-mcp-server`, `functype-kysely`, `functype-hono` and the eslint pair publish via `NPM_TOKEN`. A new package can't have a trusted publisher until its first version exists, so it publishes with the token until one is set up.
+Every package publishes with npm OIDC trusted publishing, which adds provenance attestations. The workflow uses no npm token. A new package needs one manual publish first: see [Adding a new package](#adding-a-new-package).
 
 ## Release branches (`release/<major>.x`)
 
@@ -141,14 +141,31 @@ A more polished snapshot mode could be added to `release.ts` (a `--dry-run` flag
 
 ## npm trusted-publisher setup
 
-`functype`, `functype-os`, `functype-log`, `functype-react` use OIDC trusted publishing. For each:
+All 10 packages use OIDC trusted publishing, and `publish.yml` passes no npm token. Each package's trusted publisher is set on npmjs.com:
 
 - npmjs.com → package → **Settings → Publishing access → Trusted Publisher**
 - GitHub repository: `jordanburke/functype`
 - Workflow filename: `publish.yml`
 - Environment: (blank)
 
-`functype-mcp-server`, `functype-kysely`, `functype-hono` and the eslint pair publish via `NPM_TOKEN`. A new package can't have a trusted publisher until its first version exists, so it publishes with the token until one is set up. The token is stored as a repo secret; no per-package npm config needed.
+### Adding a new package
+
+npm can't attach a trusted publisher to a package that doesn't exist yet, so a new package's first version is published by hand. functype-kysely and functype-hono went out this way in 2.3.0.
+
+1. Cut the release as usual (`pnpm release <level>`, release PR, merge). Don't push the tag yet.
+2. On `main` at the release commit, log in and publish only the new package:
+   ```bash
+   npm login
+   pnpm install --frozen-lockfile
+   pnpm turbo run build --filter=<new-package>
+   pnpm --filter <new-package> publish --access public --no-git-checks --provenance=false
+   ```
+   `--provenance=false` is needed because npm refuses provenance outside CI. Expect a 2FA prompt. If pnpm answers `404 Not Found`, check `pnpm whoami`: pnpm reads its own token from `~/Library/Preferences/pnpm/auth.ini` (macOS) before `~/.npmrc`, and a stale one there makes every publish look like a missing package.
+3. Wait until `https://registry.npmjs.org/<new-package>/-/<new-package>-<version>.tgz` answers 200. npm reserves a new name with a `0.0.0-stage` placeholder first, and can list the version a few minutes before its tarball is served.
+4. Add the package's trusted publisher on npmjs.com (above).
+5. Push the tag. `pnpm -r publish` skips the version npm already has and publishes the rest.
+
+Only this first version lacks provenance.
 
 ## Node version requirement
 
