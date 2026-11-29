@@ -105,7 +105,10 @@ export interface EitherBase<out L extends Type, out R extends Type>
    */
   filterOrElse<L2 extends Type>(predicate: (value: R) => boolean, onUnsatisfied: (value: R) => L2): Either<L | L2, R>
   bimap<L2 extends Type, R2 extends Type>(fl: (value: L) => L2, fr: (value: R) => R2): Either<L2, R2>
-  fold<T extends Type>(onLeft: (value: L) => T, onRight: (value: R) => T): T
+  fold<T extends Type, U extends Type = T>(
+    onLeft: (value: L) => T | NoInfer<U>,
+    onRight: (value: R) => U | NoInfer<T>,
+  ): T | U
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise, keeping chains fluent when at least one branch is async.
@@ -124,7 +127,7 @@ export interface EitherBase<out L extends Type, out R extends Type>
   /**
    * Pattern matches over the Either, applying a handler function based on the variant
    */
-  match<T>(patterns: { Left: (value: L) => T; Right: (value: R) => T }): T
+  match<T, U = T>(patterns: { Left: (value: L) => T | NoInfer<U>; Right: (value: R) => U | NoInfer<T> }): T | U
   /**
    * Returns the value and tag for inspection
    */

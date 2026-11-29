@@ -94,7 +94,10 @@ export interface TryBase<out T>
    * @param onSuccess - Function to apply if the Try is Success
    * @returns The result of applying the appropriate function
    */
-  fold<U extends Type>(onFailure: (error: Error) => U, onSuccess: (value: T) => U): U
+  fold<U extends Type, V extends Type = U>(
+    onFailure: (error: Error) => U | NoInfer<V>,
+    onSuccess: (value: T) => V | NoInfer<U>,
+  ): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise.
@@ -109,7 +112,7 @@ export interface TryBase<out T>
    * @param patterns - Object with handler functions for Success and Failure variants
    * @returns The result of applying the matching handler function
    */
-  match<R>(patterns: { Success: (value: T) => R; Failure: (error: Error) => R }): R
+  match<R, S = R>(patterns: { Success: (value: T) => R | NoInfer<S>; Failure: (error: Error) => S | NoInfer<R> }): R | S
   /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is `Try<T | U>`, matching

@@ -534,8 +534,7 @@ describe("Db.transaction edge cases", () => {
     const sibling = IO.service(Db.tag).flatMap(() =>
       IO.async(() => releasing.promise)
         .recoverWith((e) => IO.die(e))
-        // IO is invariant in its types, so the failing step is cast to the shared type.
-        .flatMap(() => IO.fail(overdrawn("sibling")) as unknown as typeof nested),
+        .flatMap(() => IO.fail(overdrawn("sibling"))),
     )
     const result = await Db.transaction(
       insert("a")

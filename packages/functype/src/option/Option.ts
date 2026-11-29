@@ -118,7 +118,7 @@ export interface OptionBase<out T extends Type>
    * @param onSome - Function to apply if the Option has a value
    * @returns The result of applying the appropriate function
    */
-  fold<U>(onNone: () => U, onSome: (value: T) => U): U
+  fold<U, V = U>(onNone: () => U | NoInfer<V>, onSome: (value: T) => V | NoInfer<U>): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise.
@@ -198,7 +198,7 @@ export interface OptionBase<out T extends Type>
    * @param patterns - Object with handler functions for Some and None variants
    * @returns The result of applying the matching handler function
    */
-  match<R>(patterns: { Some: (value: T) => R; None: () => R }): R
+  match<R, S = R>(patterns: { Some: (value: T) => R | NoInfer<S>; None: () => S | NoInfer<R> }): R | S
 }
 
 /** An Option holding a value. Discriminated by `_tag: "Some"`. */

@@ -67,7 +67,10 @@ export interface Map<K, out V>
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R>(patterns: { Empty: () => R; NonEmpty: (entries: Array<Tuple<[K, V]>>) => R }): R
+  match<R, S = R>(patterns: {
+    Empty: () => R | NoInfer<S>
+    NonEmpty: (entries: Array<Tuple<[K, V]>>) => S | NoInfer<R>
+  }): R | S
   toValue(): { _tag: "Map"; value: [K, V][] }
 }
 

@@ -270,6 +270,26 @@ export type Runnable<R, E extends Type, A extends Type> = [R] extends [never]
   : { readonly "Provide these services first, with provideLayer or provideService": R }
 
 /**
+ * The services, errors and values of an IO, or of each IO in a union of them, so a runner called
+ * on `IO<never, E1, A1> | IO<never, E2, A2>` gives `E1 | E2` and `A1 | A2`.
+ * @internal
+ */
+export type RequirementsOf<Self> = Self extends IO<infer R, infer _E, infer _A> ? R : never
+/** @internal */
+export type ErrorOf<Self> = Self extends IO<infer _R, infer E, infer _A> ? E : never
+/** @internal */
+export type ValueOf<Self> = Self extends IO<infer _R, infer _E, infer A> ? A : never
+
+/**
+ * What a runner's `this` must also be: nothing more when the IO, or every IO in a union, needs no
+ * services, else the "provide these services" sentence, which is what the call then fails with.
+ * @internal
+ */
+export type RunnableSelf<Self> = [RequirementsOf<Self>] extends [never]
+  ? unknown
+  : { readonly "Provide these services first, with provideLayer or provideService": RequirementsOf<Self> }
+
+/**
  * The tags `catchTag` accepts: the `_tag` of each error in `E` that has one. When there is none to
  * catch, it is a sentence saying why, which is what a call then fails with: `E` is `never`, so the
  * IO can't fail, or no error in `E` has a `_tag`, such as a plain `Error` or `unknown`.
@@ -427,12 +447,18 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * @param onSuccess - Handler for successes
    * @returns New IO with handled result
    */
-  fold<B extends Type>(onFailure: (e: E) => B, onSuccess: (a: A) => B): IO<R, never, B>
+  fold<B extends Type, C extends Type = B>(
+    onFailure: (e: E) => B | NoInfer<C>,
+    onSuccess: (a: A) => C | NoInfer<B>,
+  ): IO<R, never, B | C>
 
   /**
    * Pattern matches with object pattern syntax.
    */
-  match<B extends Type>(patterns: { failure: (e: E) => B; success: (a: A) => B }): IO<R, never, B>
+  match<B extends Type, C extends Type = B>(patterns: {
+    failure: (e: E) => B | NoInfer<C>
+    success: (a: A) => C | NoInfer<B>
+  }): IO<R, never, B | C>
 
   /**
    * Catches errors with a specific tag and handles them.
@@ -633,14 +659,14 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * so that one resolves as a `Left`.
    * Requires R = never.
    */
-  run(this: Runnable<R, E, A>): Promise<Either<E, A>>
+  run<Self extends IO<Type, Type, Type>>(this: Self & RunnableSelf<Self>): Promise<Either<ErrorOf<Self>, ValueOf<Self>>>
 
   /**
    * Runs the effect and returns a Promise of the value.
    * Throws on any error (typed E, defect, or interrupt).
    * Requires R = never.
    */
-  runOrThrow(this: Runnable<R, E, A>): Promise<A>
+  runOrThrow<Self extends IO<Type, Type, Type>>(this: Self & RunnableSelf<Self>): Promise<ValueOf<Self>>
 
   /**
    * Runs a sync effect and returns an Either of its typed error or its value.
@@ -651,14 +677,14 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * {@link UnsupportedSyncOperationError}.
    * Requires R = never.
    */
-  runSync(this: Runnable<R, E, A>): Either<E, A>
+  runSync<Self extends IO<Type, Type, Type>>(this: Self & RunnableSelf<Self>): Either<ErrorOf<Self>, ValueOf<Self>>
 
   /**
    * Runs a sync effect and returns the value.
    * Throws on any error or if the effect is async.
    * Requires R = never.
    */
-  runSyncOrThrow(this: Runnable<R, E, A>): A
+  runSyncOrThrow<Self extends IO<Type, Type, Type>>(this: Self & RunnableSelf<Self>): ValueOf<Self>
 
   /**
    * Runs the effect and returns an Exit.
@@ -670,19 +696,24 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * a typed `InterruptedError`. This suits runners (React hooks, query adapters) that
    * discard a cancelled result rather than handle it.
    */
-  runExit(this: Runnable<R, E, A>, options?: { readonly signal?: AbortSignal }): Promise<ExitType<E, A>>
+  runExit<Self extends IO<Type, Type, Type>>(
+    this: Self & RunnableSelf<Self>,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<ExitType<ErrorOf<Self>, ValueOf<Self>>>
 
   /**
    * Runs the effect and returns an Option.
    * Some(value) on success, None on failure.
    */
-  runOption(this: Runnable<R, E, A>): Promise<Option<A>>
+  runOption<Self extends IO<Type, Type, Type>>(this: Self & RunnableSelf<Self>): Promise<Option<ValueOf<Self>>>
 
   /**
    * Runs the effect and returns a Try.
    * Success(value) on success, Failure(error) on failure.
    */
-  runTry(this: Runnable<R, E, A>): Promise<ReturnType<typeof Try<A>>>
+  runTry<Self extends IO<Type, Type, Type>>(
+    this: Self & RunnableSelf<Self>,
+  ): Promise<ReturnType<typeof Try<ValueOf<Self>>>>
 
   /**
    * Starts the effect and returns a handle that cancels it, with {@link IO.interruptOn}
@@ -698,8 +729,10 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * const report = await result
    * ```
    */
-  runCancellable(this: Runnable<R, E, A>): {
-    readonly result: Promise<Either<E | InterruptedError, A>>
+  runCancellable<Self extends IO<Type, Type, Type>>(
+    this: Self & RunnableSelf<Self>,
+  ): {
+    readonly result: Promise<Either<ErrorOf<Self> | InterruptedError, ValueOf<Self>>>
     readonly cancel: () => void
   }
 
@@ -1020,36 +1053,38 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
     return unsafeCoerce(buildIO.flatMap(provideFn))
   },
 
-  // Execution. Each run method's `this` is `Runnable<R, E, A>`, which at the prototype's opaque
-  // `R` is the "provide these services" type, so `runnable` reads it back as the IO it is.
+  // Execution. Each run method is generic in its own `this` (`Self & RunnableSelf<Self>`), so
+  // its signature is the same on every IO and a union of IOs can call it. The prototype can't
+  // relate those parameters to its opaque ones, so `runnable` reads `this` back as the IO it is
+  // and each result is coerced to the signature's type.
   async run() {
-    return toEither(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
+    return unsafeCoerce(toEither(await runEffect(_fx(runnable(this)), noServices, undefined, undefined)))
   },
 
   async runOrThrow() {
-    return valueOrThrow(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
+    return unsafeCoerce(valueOrThrow(await runEffect(_fx(runnable(this)), noServices, undefined, undefined)))
   },
 
   runSync() {
-    return toEither(runEffectSync(_fx(runnable(this)), noServices, undefined))
+    return unsafeCoerce(toEither(runEffectSync(_fx(runnable(this)), noServices, undefined)))
   },
 
   runSyncOrThrow() {
-    return valueOrThrow(runEffectSync(_fx(runnable(this)), noServices, undefined))
+    return unsafeCoerce(valueOrThrow(runEffectSync(_fx(runnable(this)), noServices, undefined)))
   },
 
   async runExit(options) {
     const signal = options?.signal
-    if (!signal) return runEffect(_fx(runnable(this)), noServices, undefined, undefined)
+    if (!signal) return unsafeCoerce(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
     // A failure after the abort is reported as the cancellation, as at an interruptOn
     // boundary; a defect stays a defect.
     const exit = await runEffect(_fx(runnable(this)), noServices, signal, undefined)
-    return signal.aborted && exit.isFailure() ? Exit.interrupted() : exit
+    return unsafeCoerce(signal.aborted && exit.isFailure() ? Exit.interrupted() : exit)
   },
 
   async runOption() {
     const exit = await runEffect(_fx(runnable(this)), noServices, undefined, undefined)
-    return exit.isSuccess() ? Some(exit.value) : None()
+    return unsafeCoerce(exit.isSuccess() ? Some(exit.value) : None())
   },
 
   async runTry() {
@@ -1068,7 +1103,10 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
 
   runCancellable() {
     const controller = new AbortController()
-    return { result: runnable(this).interruptOn(controller.signal).run(), cancel: () => controller.abort() }
+    return unsafeCoerce({
+      result: runnable(this).interruptOn(controller.signal).run(),
+      cancel: () => controller.abort(),
+    })
   },
 
   // Utilities

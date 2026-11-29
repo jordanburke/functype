@@ -167,7 +167,7 @@ export interface Obj<T extends Record<string, Type>>
    * @param onValue - Handler for non-empty Obj
    * @returns The result of the matching handler
    */
-  fold<U extends Type>(onEmpty: () => U, onValue: (value: T) => U): U
+  fold<U extends Type, V extends Type = U>(onEmpty: () => U | NoInfer<V>, onValue: (value: T) => V | NoInfer<U>): U | V
 
   /**
    * Returns a string representation of this Obj

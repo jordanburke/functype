@@ -307,7 +307,7 @@ When implementing interfaces, refer to this checklist:
 
 **Foldable:**
 
-- [ ] `fold<B>(onEmpty: () => B, onValue: (value: A) => B): B`
+- [ ] `fold<B, C = B>(onEmpty: () => B | NoInfer<C>, onValue: (value: A) => C | NoInfer<B>): B | C`. One signature, not overloads: TypeScript can't call an overloaded method on a union receiver. `NoInfer` lets a branch take its type from a sibling checked before it (one with no parameter, or an earlier handler), so `(v) => Right(v)` keeps a `Left<string, number>(...)` sibling's left type.
 - [ ] `foldLeft<B>(z: B): (op: (b: B, a: A) => B) => B`
 - [ ] `foldRight<B>(z: B): (op: (a: A, b: B) => B) => B`
 

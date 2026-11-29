@@ -73,12 +73,12 @@ export interface ExitBase<E extends Type, A extends Type> {
    * behaviour, where defects were indistinguishable from typed failures. Supply it
    * when the distinction matters; note the value it receives is `unknown`, not `E`.
    */
-  fold<T>(
-    onFailure: (e: E) => T,
-    onSuccess: (a: A) => T,
-    onInterrupted?: (fiberId: string) => T,
-    onDie?: (defect: unknown) => T,
-  ): T
+  fold<T, U = T, V = T, W = T>(
+    onFailure: (e: E) => T | NoInfer<U | V | W>,
+    onSuccess: (a: A) => U | NoInfer<T | V | W>,
+    onInterrupted?: (fiberId: string) => V | NoInfer<T | U | W>,
+    onDie?: (defect: unknown) => W | NoInfer<T | U | V>,
+  ): T | U | V | W
 
   /**
    * Pattern matches over the Exit with object patterns.
@@ -86,12 +86,12 @@ export interface ExitBase<E extends Type, A extends Type> {
    * `Die` is optional for the same back-compat reason as {@link fold}'s `onDie`, and
    * falls back to `Failure` when absent.
    */
-  match<T>(patterns: {
-    Success: (value: A) => T
-    Failure: (error: E) => T
-    Interrupted: (fiberId: string) => T
-    Die?: (defect: unknown) => T
-  }): T
+  match<T, U = T, V = T, W = T>(patterns: {
+    Success: (value: A) => T | NoInfer<U | V | W>
+    Failure: (error: E) => U | NoInfer<T | V | W>
+    Interrupted: (fiberId: string) => V | NoInfer<T | U | W>
+    Die?: (defect: unknown) => W | NoInfer<T | U | V>
+  }): T | U | V | W
 
   /**
    * Returns the success value or throws

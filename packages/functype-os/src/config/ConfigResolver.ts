@@ -34,7 +34,7 @@ export const ConfigResolver = {
 
   resolveRequired: (options: { readonly candidates: readonly string[] }): IO<never, ConfigError, string> =>
     ConfigResolver.resolve(options).flatMap((found) =>
-      found.fold<IO<never, ConfigError, string>>(
+      found.fold(
         () => IO.fail(ConfigErrorConstructor(options.candidates)),
         (path) => IO.succeed(path),
       ),

@@ -99,7 +99,7 @@ export type Stack<A extends Type> = {
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R>(patterns: { Empty: () => R; NonEmpty: (values: A[]) => R }): R
+  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
 } & Traversable<A> &
   Valuable<"Stack", A[]> &
   Serializable<A> &
@@ -205,7 +205,7 @@ const StackProto = define<StackOf<A>, "_tag" | "value">()("Stack", {
     return (op: (a: A, b: B) => B): B => this.value.reduceRight((acc, value) => op(value, acc), z)
   },
 
-  match<R>(patterns: { Empty: () => R; NonEmpty: (values: A[]) => R }): R {
+  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S {
     return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty([...this.value])
   },
 

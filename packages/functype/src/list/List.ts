@@ -115,7 +115,7 @@ export interface List<out A> extends FunctypeCollection<A, "List">, Doable<A>, R
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R>(patterns: { Empty: () => R; NonEmpty: (values: A[]) => R }): R
+  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
 }
 
 /**

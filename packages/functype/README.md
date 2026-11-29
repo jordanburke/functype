@@ -851,7 +851,7 @@ Work that shipped but wasn't captured in the planned roadmap above:
   - ✓ `Widen<A, B>` conditional-type helper enforcing Scala's `[B >: A]` lower-bound semantics in `reduce` / `reduceRight`
   - ✓ Method-level widening patterns (`orElse`, `getOrElse`, `recover`, `add`, `concat`, etc.)
   - ✓ Contributor guide at [`docs/variance-guide.md`](docs/variance-guide.md)
-  - Deferred: ZIO-style `<in R, out E, out A>` for IO
+  - ✓ `IO<out R, out E, out A>`: covariant in all three, as in Effect
 - [x] **Do-notation with generator comprehensions** (`src/do/`)
 - [x] **HTTP module** — typed fetch wrapper with validator support (`src/fetch/` — Http, HttpClient, HttpError, HttpRequest)
 - [x] **Throwable** — enhanced error wrapper preserving stack traces and context (`src/core/throwable/`)

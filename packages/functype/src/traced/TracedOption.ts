@@ -44,7 +44,7 @@ export type TracedOption<A> = {
   map<B>(f: (a: A) => B, label?: string): TracedOption<B>
   flatMap<B>(f: (a: A) => Option<B>, label?: string): TracedOption<B>
   filter(predicate: (a: A) => boolean, label?: string): TracedOption<A>
-  fold<B>(onNone: () => B, onSome: (a: A) => B, label?: string): B
+  fold<B, C = B>(onNone: () => B | NoInfer<C>, onSome: (a: A) => C | NoInfer<B>, label?: string): B | C
   getOrElse<B = never>(defaultValue: () => A | B, label?: string): A | B
   unwrap(): Option<A>
 }
