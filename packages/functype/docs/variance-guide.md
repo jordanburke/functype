@@ -128,9 +128,9 @@ export interface Either<out L extends Type, out R extends Type> ...
 
 Useful for "requirements" channels — types representing dependencies/inputs where widening the requirement means accepting **more** contexts.
 
-**Example (planned):** `IO<in R, out E, out A>` — R is the environment a computation needs. Widening R means the computation runs in more environments, so R is contravariant. Currently `IO` is declared `<in out R, out E, out A>` — R invariant, E and A covariant. ZIO-style `<in R>` is a scoped follow-up because the union-based R encoding interacts with `provideContext<R2>` / `Exclude<R, R2>` in ways that need their own audit.
+**Not IO's `R`.** ZIO declares its environment `-R` (contravariant) because it encodes requirements as an intersection, `ZEnvironment[A & B]`. functype, like Effect, encodes them as a union: `IO<Db | Log, E, A>` needs both. Under a union encoding, needing fewer services is the subtype, so `R` is covariant: `IO<out R, out E, out A>` (#654). `provideService` and `provideContext` remove services with `Exclude<R, S>`, which works the same under covariance.
 
-Not widely used in functype; only IO currently warrants it.
+Not widely used in functype; no type currently warrants it.
 
 ## Erasing the type param from an internal tagged-union (the IO pattern)
 

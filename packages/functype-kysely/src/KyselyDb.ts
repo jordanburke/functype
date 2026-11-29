@@ -16,7 +16,6 @@ import {
   scopeOf,
   withLock,
 } from "./Scope"
-import { widen } from "./widen"
 
 /**
  * A Kysely database as a functype service: a {@link TagType | Tag} to provide it under, queries
@@ -221,25 +220,21 @@ export const KyselyDb = <DB>(name = "Db"): KyselyDb<DB> => {
 
   const inTopLevel = <R, E, A>(db: Kysely<DB>, program: IOType<R, E, A>): IOType<R, E | DbError, A> =>
     IO.bracketExit(
-      widen<R, E | DbError>()(step(() => db.startTransaction().execute()).map((t) => controlled<DB>(t))),
+      step(() => db.startTransaction().execute()).map((t) => controlled<DB>(t)),
       (trx) =>
-        widen<R, E | DbError>()(
-          program.provideService(tag, trx).flatMap((a) =>
-            withLock(
+        program.provideService(tag, trx).flatMap((a) =>
+          withLock(
+            scopeOf(trx),
+            finish(scopeOf(trx), () => trx.commit().execute()),
+          ).map(() => a),
+        ),
+      (trx) =>
+        trx.isCommitted || trx.isRolledBack
+          ? IO.succeed(undefined)
+          : withLock(
               scopeOf(trx),
-              finish(scopeOf(trx), () => trx.commit().execute()),
-            ).map(() => a),
-          ),
-        ),
-      (trx) =>
-        widen<R, never>()(
-          trx.isCommitted || trx.isRolledBack
-            ? IO.succeed(undefined)
-            : withLock(
-                scopeOf(trx),
-                rollbackQuietly(() => trx.rollback().execute()),
-              ),
-        ),
+              rollbackQuietly(() => trx.rollback().execute()),
+            ),
     )
 
   const inSavepoint = <R, E, A>(parent: Kysely<DB>, program: IOType<R, E, A>): IOType<R, E | DbError, A> => {
@@ -265,40 +260,34 @@ export const KyselyDb = <DB>(name = "Db"): KyselyDb<DB> => {
     return withLock(
       parentScope,
       IO.bracketExit(
-        widen<R, E | DbError>()(
-          step(() => savepointSql(parent, "savepoint", savepoint))
-            .mapError((e) => {
-              markFailed(parentScope, QUERY_FAILED)
-              return e
-            })
-            .map(() => inner),
-        ),
+        step(() => savepointSql(parent, "savepoint", savepoint))
+          .mapError((e) => {
+            markFailed(parentScope, QUERY_FAILED)
+            return e
+          })
+          .map(() => inner),
         (handle) =>
-          widen<R, E | DbError>()(
-            program.provideService(tag, handle).flatMap((a) =>
-              withLock(
-                innerScope,
-                finish(innerScope, () =>
-                  savepointSql(handle, "release savepoint", savepoint).then(() => {
-                    released.value = true
-                  }),
-                ),
-              ).map(() => a),
-            ),
+          program.provideService(tag, handle).flatMap((a) =>
+            withLock(
+              innerScope,
+              finish(innerScope, () =>
+                savepointSql(handle, "release savepoint", savepoint).then(() => {
+                  released.value = true
+                }),
+              ),
+            ).map(() => a),
           ),
         (_handle, exit) => {
           const undo = (): IOType<never, never, void> =>
             released.value ? IO.sync(() => markFailed(parentScope, RELEASED_THEN_GIVEN_UP)) : rollback()
-          return widen<R, never>()(exit.fold(undo, () => IO.succeed(undefined), undo, undo))
+          return exit.fold(undo, () => IO.succeed(undefined), undo, undo)
         },
       ),
     )
   }
 
   const transaction = <R, E, A>(program: IOType<R, E, A>): IOType<R | Kysely<DB>, E | DbError, A> =>
-    widen<R | Kysely<DB>, E | DbError>()(
-      IO.service(tag).flatMap((db) => (db.isTransaction ? inSavepoint(db, program) : inTopLevel(db, program))),
-    )
+    IO.service(tag).flatMap((db) => (db.isTransaction ? inSavepoint(db, program) : inTopLevel(db, program)))
 
   return { tag, query, queryOption, transaction } as KyselyDb<DB>
 }
