@@ -22,8 +22,8 @@ import {
  * takes the database's default (`read committed` and `read write` on Postgres).
  */
 export type TransactionOptions = {
-  readonly isolationLevel?: IsolationLevel
-  readonly accessMode?: AccessMode
+  readonly isolationLevel?: IsolationLevel | undefined
+  readonly accessMode?: AccessMode | undefined
 }
 
 /** Why a nested {@link KyselyDb.transaction} with options fails. */
@@ -130,12 +130,26 @@ export type KyselyDb<DB> = {
    * transaction holds the outer one's lock, so a query on it waits forever.
    *
    * **Options set the isolation level and access mode** of a top-level transaction:
-   * `Db.transaction(program, { isolationLevel: "repeatable read", accessMode: "read only" })` reads
-   * one snapshot and refuses writes. A savepoint can't change either setting, so options on a
+   * `Db.transaction(program, { isolationLevel: "repeatable read", accessMode: "read only" })` on
+   * Postgres reads one snapshot and refuses writes. A savepoint can't change either setting, so options on a
    * nested transaction, or on one in a transaction you opened with Kysely, fail as a
    * {@link DbError} before the savepoint opens. The dialect's driver applies the settings: in
    * Kysely 0.29 the Postgres and MySQL drivers apply both, MSSQL only `isolationLevel`, SQLite
    * neither, and kysely-pglite-dialect 1.4.0 only `isolationLevel`. A dropped option is ignored.
+   *
+   * @example
+   * ```ts
+   * const transfer = (from: string, to: string, amount: number) =>
+   *   Db.transaction(
+   *     IO.gen(function* () {
+   *       const balance = yield* balanceOf(from)
+   *       if (balance < amount) return yield* IO.fail(insufficientFunds(from))
+   *       yield* debit(from, amount)
+   *       yield* credit(to, amount)
+   *     }),
+   *   )
+   * // IO<Kysely<Database>, DbError | InsufficientFunds, void>
+   * ```
    */
   readonly transaction: <R, E, A>(
     program: IOType<R, E, A>,
@@ -313,7 +327,7 @@ export const KyselyDb = <DB>(name = "Db"): KyselyDb<DB> => {
     IO.service(tag).flatMap((db): IOType<R, E | DbError, A> => {
       if (!db.isTransaction) return inTopLevel(db, program, options)
       if (options.isolationLevel !== undefined || options.accessMode !== undefined)
-        return IO.fail(toDbError(new Error(NESTED_TRANSACTION_OPTIONS)))
+        return IO.fail(refused(NESTED_TRANSACTION_OPTIONS))
       return inSavepoint(db, program)
     })
 

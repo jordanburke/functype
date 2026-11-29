@@ -133,7 +133,7 @@ Inside a nested transaction, use the handle `Db.query` gives you. Re-providing a
 Pass options to a top-level transaction to set them, in Kysely's own `IsolationLevel` and `AccessMode` types:
 
 ```ts
-// Every read sees one snapshot, and a write fails with SQLSTATE 25006.
+// On Postgres, every read sees one snapshot, and a write fails with SQLSTATE 25006.
 const exportAccounts = Db.transaction(
   Db.query((d) => d.selectFrom("account").selectAll().execute()),
   { isolationLevel: "repeatable read", accessMode: "read only" },
