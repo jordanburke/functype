@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+## 2.4.0 - 2026-11-29
+
 - **`fold` and `match` take branches of different types** (#653). Before, both branches had to return one type, inferred from the first, so `Option(row).fold(() => IO.fail(err), (r) => IO.succeed(r.name))` failed with "Type 'IO<never, never, string>' is not assignable to type 'IO<never, Forbidden, never>'" until the call had a type argument. Now the result is the union of the branch types, as in Effect's `Option.match`: `IO<never, Forbidden, never> | IO<never, never, string>`, which assigns to `IO<never, Forbidden, string>` and works with `flatMap` and `yield*`.
   - **Covers** `fold` and `match` on `Option`, `Either`, `Try`, `Exit` (every handler) and `IO`, `fold` on `Obj` and `TracedOption`, and `match` on `List`, `Map` and `Stack`. The reduce-style `fold(initial, fn)` on collections is unchanged.
   - **A branch can still take its type from its sibling** when the sibling is checked first: a handler with no parameter, or the first handler. So `o.fold(() => Left<string, number>("x"), (v) => Right(v))` is still a `string`-left `Either`, and `mapLeft((l) => l.length)` compiles. When the annotated handler comes later and takes a parameter, `Right(v)` gets an `unknown` left, as in 2.3.
