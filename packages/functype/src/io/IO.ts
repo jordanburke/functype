@@ -1681,8 +1681,7 @@ const runEffect = async <R extends Type, E extends Type, A extends Type>(
           break
         case "MapError": {
           const channel = failureOf(exit)
-          // A mapped defect becomes a `Failure`: the caller's mapper returns a genuine `E`,
-          // so the outcome really is a typed failure from here on.
+          // Only a `Failure` is mapped; a `Die` passes unchanged (#659).
           if (channel)
             exit = skipHandlerWhenCancelled(exit, cancelled()) ?? Exit.fail(callAlone1(wrapper.f, channel.value))
           break

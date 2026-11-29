@@ -390,6 +390,7 @@ export const TYPES: Record<string, TypeData> = {
       other: [
         ".catchTag(tag, f)",
         ".catchAll(f)",
+        ".catchDefect(f)",
         ".retry(n)",
         ".retryWithDelay(n, ms)",
         ".retryWhile({ n, while, delayMs? })",

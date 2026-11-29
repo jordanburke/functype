@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import type { IO as IOType } from "@/io"
 import { Exit, InterruptedError, IO } from "@/io"
@@ -243,6 +243,65 @@ describe("defects are distinguishable from typed failures", () => {
             .runExit()
         ).orThrow(),
       ).toBe(1)
+    })
+
+    it("retryWhile, retryWithDelay and retryWithBackoff run a dying thunk once", async () => {
+      const once = async (retried: (io: IOType<never, never, number>) => IOType<never, unknown, number>) => {
+        let attempts = 0
+        const exit = await retried(
+          IO.sync<number>(() => {
+            attempts++
+            throw new Error("defect")
+          }),
+        ).runExit()
+        return { die: exit.isDie(), attempts }
+      }
+      expect(await once((io) => io.retryWhile({ n: 3, while: () => true }))).toEqual({ die: true, attempts: 1 })
+      expect(await once((io) => io.retryWithDelay(3, 1))).toEqual({ die: true, attempts: 1 })
+      expect(await once((io) => io.retryWithBackoff({ n: 3, baseMs: 1 }))).toEqual({ die: true, attempts: 1 })
+    })
+
+    it("firstSuccessOf stops at a defect rather than trying the next effect", async () => {
+      const exit = await IO.firstSuccessOf([dies(), IO.succeed(1)]).runExit()
+      expect(exit.isDie()).toBe(true)
+    })
+
+    it("catchDefect passes an interruption, and a throwing handler is a new defect", async () => {
+      expect(
+        (
+          await IO.interrupt()
+            .catchDefect(() => IO.succeed(1))
+            .runExit()
+        ).isInterrupted(),
+      ).toBe(true)
+      const rethrown = await dies()
+        .catchDefect(() =>
+          IO.sync<number>(() => {
+            throw new Error("handler")
+          }),
+        )
+        .runExit()
+      expect(rethrown.isDie() && (rethrown.toValue() as { defect: Error }).defect.message).toBe("handler")
+    })
+
+    it("catchDefect doesn't run in a cancelled interruptOn region", async () => {
+      const controller = new AbortController()
+      let ran = false
+      const exit = await IO.sync(() => controller.abort())
+        .flatMap(() => dies())
+        .catchDefect(() => {
+          ran = true
+          return IO.succeed(1)
+        })
+        .interruptOn(controller.signal)
+        .runExit()
+      expect(ran).toBe(false)
+      expect(exit.isSuccess()).toBe(false)
+    })
+
+    it("types catchDefect as the union of both sides", () => {
+      const io = IO.fail({ _tag: "A" as const }).catchDefect(() => IO.fail({ _tag: "B" as const }).map(() => "b"))
+      expectTypeOf(io).toEqualTypeOf<IOType<never, { _tag: "A" } | { _tag: "B" }, string>>()
     })
 
     it("a typed failure still reaches the error operators", async () => {
