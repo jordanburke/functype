@@ -1,6 +1,6 @@
 {
   "name": "functype",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "type": "module",
   "description": "A functional programming library for TypeScript, using immutable data structures and type classes",
   "keywords": [
