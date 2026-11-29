@@ -327,6 +327,15 @@ describe("fold and match on a union receiver", () => {
     ).toBe(true)
   })
 
+  it("runs an IO typed by its own parameters, but not one bounded by a type parameter", async () => {
+    const byParams = async <E, A>(io: IOType<never, E, A>) => io.run()
+    expect((await byParams(IO.succeed(1))).orThrow()).toBe(1)
+    const byBound = async <T extends IOType<never, Error, number>>(io: T) =>
+      // @ts-expect-error RunnableSelf<T> stays unresolved while T is a type parameter
+      io.run()
+    expect((await byBound(IO.succeed(2))).orThrow()).toBe(2)
+  })
+
   it("runs a union of IOs whose errors and values differ, typed as their unions", async () => {
     const errors = none.fold(
       () => IO.fail(forbidden),
