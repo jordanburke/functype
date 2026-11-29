@@ -23,9 +23,10 @@
  *   9. `git commit -m "release: v{version}"` and `git tag v{version}`
  *  10. Print push instructions
  *
- * CI on tag push runs validate + check-publish-safety + `pnpm -r publish`. The
- * 5 OIDC-trusted-publisher packages (functype, -os, -log, -react, -eval) get
- * provenance attestations; functype-mcp-server publishes with NPM_TOKEN.
+ * CI on tag push runs validate + check-publish-safety + `pnpm -r publish`. Every
+ * package publishes with OIDC trusted publishing and gets provenance attestations;
+ * no npm token is used. A new package's first version is published by hand
+ * (docs/RELEASE.md, "Adding a new package").
  *
  * Implementation note: uses spawnSync with argument arrays (not exec/execSync
  * with shell strings) so command arguments aren't subject to shell
