@@ -327,6 +327,28 @@ describe("fold and match on a union receiver", () => {
     ).toBe(true)
   })
 
+  it("runs a union of IOs whose errors and values differ, typed as their unions", async () => {
+    const errors = none.fold(
+      () => IO.fail(forbidden),
+      () => IO.fail(missing),
+    )
+    expectTypeOf(errors.run()).resolves.toEqualTypeOf<Either<Forbidden | Missing, never>>()
+    expect((await errors.run()).isLeft()).toBe(true)
+
+    const values = some.fold(
+      () => IO.succeed(0),
+      (r) => IO.succeed(r.name),
+    )
+    expectTypeOf(values.runOrThrow()).resolves.toEqualTypeOf<string | number>()
+    expect(await values.runOrThrow()).toBe("ada")
+
+    const a: IOType<never, Forbidden, string> = IO.succeed("a")
+    const b: IOType<never, Missing, number> = IO.succeed(1)
+    const either = flag ? a : b
+    expectTypeOf(either.runSync()).toEqualTypeOf<Either<Forbidden | Missing, string | number>>()
+    expect(either.runSync().orThrow()).toBe(1)
+  })
+
   it("still resolves on a union of two Eithers, two Options, and an Option or a Try", () => {
     const either = (v: number) => {
       if (v > 0) return Right<string, number>(v)
@@ -388,10 +410,9 @@ describe("fold in generic code", () => {
 })
 
 describe("fold with branches that need different services", () => {
-  it("still needs the services widened: IO isn't covariant in R yet", () => {
+  it("combines branches that need different services, since IO is covariant in R", () => {
     type Db = { readonly db: true }
     const query: IOType<Db, never, string> = IO.succeed("row") as unknown as IOType<Db, never, string>
-    // @ts-expect-error IO<never, Forbidden, never> doesn't widen to IO<Db, Forbidden, string>.
     const declared: IOType<Db, Forbidden, string> = none.fold(
       () => IO.fail(forbidden),
       () => query,

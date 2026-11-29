@@ -1,13 +1,13 @@
 import { describe, expectTypeOf, it } from "vitest"
 
-import { IO } from "@/io"
+import { IO, Tag } from "@/io"
 
 /**
- * Guards IO<R, E, A> variance: `<in out R, out E, out A>`.
+ * Guards IO<R, E, A> variance: `<out R, out E, out A>`, as in Effect.
  *
  *   - E covariant: `IO<R, never, A>` assigns to `IO<R, WideE, A>` without cast.
  *   - A covariant: `IO<R, E, Narrow>` assigns to `IO<R, E, Wide>` without cast.
- *   - R invariant (current state; ZIO-style `<in R>` deferred).
+ *   - R covariant: an IO needing fewer services assigns to one needing more (#654).
  *
  * History of regressions this file guards:
  *   - 0.60.x: `IO<R, E, A>` was invariant because `IOEffect`'s `RecoverWith`
@@ -73,5 +73,44 @@ describe("IO covariance in A", () => {
     // @ts-expect-error — can't narrow covariant A
     const dogIO: IO<never, never, Dog> = animalIO
     void dogIO
+  })
+})
+
+type Db = { readonly db: true }
+type Log = { readonly log: true }
+
+describe("IO covariance in R", () => {
+  const DbTag = Tag<Db>("Db")
+  const needsDb: IO<Db, never, string> = IO.service(DbTag).map(() => "row")
+
+  it("widens an IO needing no services to one needing some", () => {
+    const pure: IO<never, never, string> = IO.succeed("x")
+    const widened: IO<Db, never, string> = pure
+    expectTypeOf(widened).toEqualTypeOf<IO<Db, never, string>>()
+  })
+
+  it("widens IO<Db> to IO<Db | Log>", () => {
+    const wide: IO<Db | Log, never, string> = needsDb
+    expectTypeOf(wide).toEqualTypeOf<IO<Db | Log, never, string>>()
+  })
+
+  it("widens to a generic R", () => {
+    const lift = <R>(io: IO<never, never, string>): IO<R, never, string> => io
+    expectTypeOf(lift<Db>(IO.succeed("x"))).toEqualTypeOf<IO<Db, never, string>>()
+  })
+
+  it("combines branches that need different services", () => {
+    const flag = Math.random() > 2
+    const fail = IO.fail<ApiError>({ _tag: "ApiError", message: "no" })
+    const either: IO<Db, ApiError, string> = flag ? fail : needsDb
+    const chained: IO<Db, ApiError, string> = IO.succeed(1).flatMap(() => (flag ? fail : needsDb))
+    expectTypeOf(either).toEqualTypeOf<IO<Db, ApiError, string>>()
+    expectTypeOf(chained).toEqualTypeOf<IO<Db, ApiError, string>>()
+  })
+
+  it("rejects dropping a service (@ts-expect-error)", () => {
+    // @ts-expect-error — an IO that needs Db can't pass as one that needs nothing
+    const pure: IO<never, never, string> = needsDb
+    void pure
   })
 })

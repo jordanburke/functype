@@ -1,7 +1,7 @@
 {
   "functype": {
-    "version": "2.2.2",
-    "sha256": "62670ddad5672ee6e241ca55d93af6d8e4bd3f169a06333b2b94f25ba0bfcb0c"
+    "version": "2.2.3",
+    "sha256": "f534d9a0e665764fec43d367599dc7e4c9117396bb766a626480036c850afe6d"
   },
   "functype-developer": {
     "version": "1.0.10",
