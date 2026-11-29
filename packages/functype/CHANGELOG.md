@@ -7,7 +7,7 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 ## Unreleased
 
 - **Breaking: `Match` keeps a literal result's literal type** (#647). `Match(status).caseValue("ok", "healthy").default("unknown")` is now `"healthy" | "unknown"`, not `string`, so a match into a union such as `Grade` needs no `as const`, and a misspelled result fails to compile. It covers `case`, `caseValue`, `caseValues`, `when`, `caseAny` and `default`, for a value or a thunk. Arrays and objects are inferred as before: `[1, 2]` is `number[]`, not a readonly tuple, and `{ status: "ok" }` is `{ status: string }`.
-  - **What breaks:** code that relied on the wider type. A match whose results are `100`, `50` and `0` is now `100 | 50 | 0`; assigning it to `number` still works, but a `let` declared from it rejects `42`, and an exact type assertion fails. Annotate the target (`let n: number = Match(...)...`), or give the first case a type argument: `.caseValue<number>(1, 100)` makes the whole match `number`.
+  - **What breaks:** code that relied on the wider type. A match whose results are `100`, `50` and `0` is now `100 | 50 | 0`. Assigning it to `number` still works, but anywhere the result type is captured by inference keeps the literals: a `let` declared from it rejects `42`, and so do an array or object built from it, a `useState` setter, a reassigned chain, and an exact type assertion. A template-literal thunk such as ``(u) => `User: ${u.name}` `` gives `` `User: ${string}` ``. The static helpers (`Match.exhaustive`, `partial`, `withGuards`) are unchanged. Annotate the target (`let n: number = Match(...)...`), or give the first case a type argument: `.caseValue<number>(1, 100)` makes the whole match `number`.
 
 ## 2.3.0 - 2026-11-28
 

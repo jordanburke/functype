@@ -212,6 +212,18 @@ describe("Match", () => {
       expectTypeOf(result).toEqualTypeOf<number>()
     })
 
+    it("accepts an unknown result and a generic one", () => {
+      const raw: unknown = JSON.parse("1")
+      const result = Match(1 as number)
+        .caseValue(1, raw)
+        .default(() => null)
+      expectTypeOf(result).toEqualTypeOf<unknown>()
+
+      const pick = <A>(n: number, a: A, b: A): A => Match(n).caseValue(1, a).default(b)
+      expectTypeOf(pick(1, "x" as string, "y")).toEqualTypeOf<string>()
+      expect(pick(2, 1, 2)).toBe(2)
+    })
+
     it("allows a void thunk", () => {
       const log: number[] = []
       const result = Match(1 as number)

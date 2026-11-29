@@ -28,12 +28,12 @@ type Pattern<T> = T | { [K in keyof T]?: Pattern<T[K]> } | ((value: T) => boolea
 type PatternResult<T, R> = R | ((matched: T) => R)
 
 /**
- * The bound on a case's result type. It holds every value, as `unknown` does, but because it names
- * the primitive types TypeScript keeps a literal result as a literal: `caseValue("ok", "healthy")`
- * gives `"healthy"`, not `string`. Arrays and objects are inferred as usual, so `[1, 2]` stays
- * `number[]`.
+ * The bound on a case's result type. It accepts every value, as `unknown` does, an `unknown` or
+ * generic result included, but because it names the primitive types TypeScript keeps a literal
+ * result as a literal: `caseValue("ok", "healthy")` gives `"healthy"`, not `string`. Arrays and
+ * objects are inferred as usual, so `[1, 2]` stays `number[]`.
  */
-export type MatchResult = string | number | bigint | boolean | symbol | object | null | undefined | void
+export type MatchResult = string | number | bigint | boolean | symbol | NonNullable<unknown> | null | undefined | void
 
 /**
  * Untyped Match (before first case is added).
