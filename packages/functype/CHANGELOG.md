@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **`Db.transaction(program, options)` in functype-kysely sets the isolation level and access mode** of a top-level transaction, in Kysely's own types: `Db.transaction(program, { isolationLevel: "repeatable read", accessMode: "read only" })` reads one snapshot and refuses writes (SQLSTATE `25006` on Postgres, as a `DbError`). A savepoint can't change either setting, so options on a nested transaction, or on one inside a transaction opened with Kysely, fail as a `DbError` with the exported `NESTED_TRANSACTION_OPTIONS` message, before the savepoint opens. `TransactionOptions` is exported. Omitting the options behaves as before. The dialect's driver applies the settings: Kysely's Postgres and MySQL drivers apply both, its MSSQL driver only `isolationLevel`, its SQLite driver neither, and kysely-pglite-dialect 1.4.0 only `isolationLevel`.
+
 ## 2.4.0 - 2026-11-29
 
 - **`fold` and `match` take branches of different types** (#653). Before, both branches had to return one type, inferred from the first, so `Option(row).fold(() => IO.fail(err), (r) => IO.succeed(r.name))` failed with "Type 'IO<never, never, string>' is not assignable to type 'IO<never, Forbidden, never>'" until the call had a type argument. Now the result is the union of the branch types, as in Effect's `Option.match`: `IO<never, Forbidden, never> | IO<never, never, string>`, which assigns to `IO<never, Forbidden, string>` and works with `flatMap` and `yield*`.

@@ -128,6 +128,23 @@ Savepoints are issued as `SAVEPOINT` SQL, which Postgres, MySQL and SQLite accep
 
 Inside a nested transaction, use the handle `Db.query` gives you. Re-providing an outer transaction's handle captured earlier, with `provideService(Db.tag, trx)`, waits for the nested transaction to finish, which never happens: the run hangs. So does a run started inside a `Db.query` callback on the handle that callback got.
 
+### Isolation level and access mode
+
+Pass options to a top-level transaction to set them, in Kysely's own `IsolationLevel` and `AccessMode` types:
+
+```ts
+// Every read sees one snapshot, and a write fails with SQLSTATE 25006.
+const exportAccounts = Db.transaction(
+  Db.query((d) => d.selectFrom("account").selectAll().execute()),
+  { isolationLevel: "repeatable read", accessMode: "read only" },
+)
+```
+
+Each option left out takes the database's default: `read committed` and `read write` on Postgres.
+
+- **Options apply only at the top level.** A savepoint can't change either setting, so options on a nested `Db.transaction`, or on one inside a transaction you opened with Kysely, fail as a `DbError` with the message `NESTED_TRANSACTION_OPTIONS` before the savepoint opens. Put them on the outermost transaction.
+- **The dialect's driver applies them, and some drop one.** In Kysely 0.29, the Postgres and MySQL drivers apply both, the MSSQL driver applies only `isolationLevel`, and the SQLite driver applies neither. kysely-pglite-dialect 1.4.0 applies only `isolationLevel`. An option the driver drops is ignored without an error.
+
 ## Moving an existing codebase over
 
 A codebase can move one function at a time.

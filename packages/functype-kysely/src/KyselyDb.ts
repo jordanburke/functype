@@ -1,6 +1,6 @@
 import type { IOType, TagType } from "functype"
 import { IO, Option, Tag } from "functype"
-import type { ControlledTransaction, Kysely } from "kysely"
+import type { AccessMode, ControlledTransaction, IsolationLevel, Kysely } from "kysely"
 import { sql } from "kysely"
 
 import type { DbError } from "./DbError"
@@ -16,6 +16,19 @@ import {
   scopeOf,
   withLock,
 } from "./Scope"
+
+/**
+ * Settings for a top-level {@link KyselyDb.transaction}, in Kysely's own types. Each one left out
+ * takes the database's default (`read committed` and `read write` on Postgres).
+ */
+export type TransactionOptions = {
+  readonly isolationLevel?: IsolationLevel
+  readonly accessMode?: AccessMode
+}
+
+/** Why a nested {@link KyselyDb.transaction} with options fails. */
+export const NESTED_TRANSACTION_OPTIONS =
+  "Transaction options apply only to a top-level Db.transaction. This one would open a savepoint in a transaction that already began, and a savepoint can't change its isolation level or access mode. Pass the options to the outermost Db.transaction."
 
 /**
  * A Kysely database as a functype service: a {@link TagType | Tag} to provide it under, queries
@@ -116,21 +129,18 @@ export type KyselyDb<DB> = {
    * Inside a nested transaction, don't re-provide an outer handle captured earlier: the nested
    * transaction holds the outer one's lock, so a query on it waits forever.
    *
-   * @example
-   * ```ts
-   * const transfer = (from: string, to: string, amount: number) =>
-   *   Db.transaction(
-   *     IO.gen(function* () {
-   *       const balance = yield* balanceOf(from)
-   *       if (balance < amount) return yield* IO.fail(insufficientFunds(from))
-   *       yield* debit(from, amount)
-   *       yield* credit(to, amount)
-   *     }),
-   *   )
-   * // IO<Kysely<Database>, DbError | InsufficientFunds, void>
-   * ```
+   * **Options set the isolation level and access mode** of a top-level transaction:
+   * `Db.transaction(program, { isolationLevel: "repeatable read", accessMode: "read only" })` reads
+   * one snapshot and refuses writes. A savepoint can't change either setting, so options on a
+   * nested transaction, or on one in a transaction you opened with Kysely, fail as a
+   * {@link DbError} before the savepoint opens. The dialect's driver applies the settings: in
+   * Kysely 0.29 the Postgres and MySQL drivers apply both, MSSQL only `isolationLevel`, SQLite
+   * neither, and kysely-pglite-dialect 1.4.0 only `isolationLevel`. A dropped option is ignored.
    */
-  readonly transaction: <R, E, A>(program: IOType<R, E, A>) => IOType<R | Kysely<DB>, E | DbError, A>
+  readonly transaction: <R, E, A>(
+    program: IOType<R, E, A>,
+    options?: TransactionOptions,
+  ) => IOType<R | Kysely<DB>, E | DbError, A>
 }
 
 /** The parts of a controlled transaction this module calls. */
@@ -218,9 +228,19 @@ export const KyselyDb = <DB>(name = "Db"): KyselyDb<DB> => {
     toError?: (error: unknown) => E,
   ): IOType<Kysely<DB>, E | DbError, Option<NonNullable<A>>> => query(f, toError).map((a) => Option(a ?? undefined))
 
-  const inTopLevel = <R, E, A>(db: Kysely<DB>, program: IOType<R, E, A>): IOType<R, E | DbError, A> =>
+  const begin = (db: Kysely<DB>, options: TransactionOptions) => {
+    const builder = db.startTransaction()
+    const isolated = options.isolationLevel ? builder.setIsolationLevel(options.isolationLevel) : builder
+    return options.accessMode ? isolated.setAccessMode(options.accessMode) : isolated
+  }
+
+  const inTopLevel = <R, E, A>(
+    db: Kysely<DB>,
+    program: IOType<R, E, A>,
+    options: TransactionOptions,
+  ): IOType<R, E | DbError, A> =>
     IO.bracketExit(
-      step(() => db.startTransaction().execute()).map((t) => controlled<DB>(t)),
+      step(() => begin(db, options).execute()).map((t) => controlled<DB>(t)),
       (trx) =>
         program.provideService(tag, trx).flatMap((a) =>
           withLock(
@@ -286,8 +306,16 @@ export const KyselyDb = <DB>(name = "Db"): KyselyDb<DB> => {
     )
   }
 
-  const transaction = <R, E, A>(program: IOType<R, E, A>): IOType<R | Kysely<DB>, E | DbError, A> =>
-    IO.service(tag).flatMap((db) => (db.isTransaction ? inSavepoint(db, program) : inTopLevel(db, program)))
+  const transaction = <R, E, A>(
+    program: IOType<R, E, A>,
+    options: TransactionOptions = {},
+  ): IOType<R | Kysely<DB>, E | DbError, A> =>
+    IO.service(tag).flatMap((db): IOType<R, E | DbError, A> => {
+      if (!db.isTransaction) return inTopLevel(db, program, options)
+      if (options.isolationLevel !== undefined || options.accessMode !== undefined)
+        return IO.fail(toDbError(new Error(NESTED_TRANSACTION_OPTIONS)))
+      return inSavepoint(db, program)
+    })
 
   return { tag, query, queryOption, transaction } as KyselyDb<DB>
 }

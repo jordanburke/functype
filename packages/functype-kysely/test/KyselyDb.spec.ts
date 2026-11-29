@@ -2,12 +2,12 @@ import { PGlite } from "@electric-sql/pglite"
 import type { IOType } from "functype"
 import { IO, Option, Tag } from "functype"
 import type { DatabaseConnection, Dialect, QueryResult } from "kysely"
-import { Kysely, sql } from "kysely"
+import { CompiledQuery, Kysely, sql } from "kysely"
 import { PGliteDialect } from "kysely-pglite-dialect"
 import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, it } from "vitest"
 
 import type { DbError } from "../src"
-import { isUniqueViolation, KyselyDb } from "../src"
+import { isUniqueViolation, KyselyDb, NESTED_TRANSACTION_OPTIONS } from "../src"
 import { recoveredQueryError } from "../src/KyselyDb"
 
 type Database = {
@@ -627,5 +627,114 @@ describe("Db.transaction with a race", () => {
       .run()
     expect(result.isLeft() && result.value).toEqual(recoveredQueryError())
     expect(await ids()).toEqual([])
+  })
+})
+
+/**
+ * Begins a transaction the way Kysely's own Postgres driver does: `start transaction`, then the
+ * isolation level and access mode. kysely-pglite-dialect 1.4.0 applies only the isolation level.
+ */
+const postgresBeginDialect = (inner: Dialect): Dialect => ({
+  createAdapter: () => inner.createAdapter(),
+  createIntrospector: (d) => inner.createIntrospector(d),
+  createQueryCompiler: () => inner.createQueryCompiler(),
+  createDriver: () => {
+    const driver = inner.createDriver()
+    return {
+      init: () => driver.init(),
+      acquireConnection: () => driver.acquireConnection(),
+      beginTransaction: async (c, s) => {
+        const settings = [s.isolationLevel && `isolation level ${s.isolationLevel}`, s.accessMode].filter(Boolean)
+        await c.executeQuery(CompiledQuery.raw(settings.length ? `start transaction ${settings.join(" ")}` : "begin"))
+      },
+      commitTransaction: (c) => driver.commitTransaction(c),
+      rollbackTransaction: (c) => driver.rollbackTransaction(c),
+      releaseConnection: (c) => driver.releaseConnection(c),
+      destroy: () => driver.destroy(),
+    }
+  },
+})
+
+describe("Db.transaction options", () => {
+  const setting = (name: "transaction_isolation" | "transaction_read_only") =>
+    Db.query((d) => sql<Record<string, string>>`select current_setting(${name}) as value`.execute(d)).map(
+      (r) => r.rows[0]?.value,
+    )
+
+  it("opens a top-level transaction at the isolation level asked for", async () => {
+    const asked = await Db.transaction(setting("transaction_isolation"), { isolationLevel: "repeatable read" })
+      .provideService(Db.tag, db)
+      .run()
+    expect(asked.orThrow()).toBe("repeatable read")
+    const plain = await Db.transaction(setting("transaction_isolation")).provideService(Db.tag, db).run()
+    expect(plain.orThrow()).toBe("read committed")
+  })
+
+  it("opens a read-only transaction that refuses a write as a DbError and rolls back", async () => {
+    const pg = new Kysely<Database>({ dialect: postgresBeginDialect(new PGliteDialect(pglite)) })
+    const readOnly = await Db.transaction(setting("transaction_read_only"), {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    })
+      .provideService(Db.tag, pg)
+      .run()
+    expect(readOnly.orThrow()).toBe("on")
+
+    const write = await Db.transaction(insert("a"), { accessMode: "read only" }).provideService(Db.tag, pg).run()
+    const error = write.fold(
+      (e) => e,
+      () => undefined,
+    )
+    expect(error?._tag).toBe("DbError")
+    expect(error?._tag === "DbError" && error.code.orUndefined()).toBe("25006")
+    expect(await ids()).toEqual([])
+  })
+
+  it("fails options on a nested transaction as a DbError, before any savepoint opens", async () => {
+    const queries: string[] = []
+    const logged = new Kysely<Database>({
+      dialect: new PGliteDialect(pglite),
+      log: (event) => {
+        queries.push(event.query.sql)
+      },
+    })
+    const result = await Db.transaction(
+      Db.transaction(insert("a"), { isolationLevel: "serializable" })
+        .recoverWith((e) => (e._tag === "DbError" ? IO.succeed(e.message) : IO.fail(e)))
+        .flatMap((message) => insert("b").map(() => message)),
+    )
+      .provideService(Db.tag, logged)
+      .run()
+    expect(result.orThrow()).toBe(NESTED_TRANSACTION_OPTIONS)
+    expect(queries.some((q) => q.toLowerCase().includes("savepoint"))).toBe(false)
+    expect(await ids()).toEqual(["b"])
+  })
+
+  it("fails options on a transaction Kysely opened, as for a nested one", async () => {
+    const result = await db
+      .transaction()
+      .execute((trx) => Db.transaction(insert("a"), { accessMode: "read only" }).provideService(Db.tag, trx).run())
+    expect(result.isLeft() && result.value._tag === "DbError" && result.value.message).toBe(NESTED_TRANSACTION_OPTIONS)
+  })
+
+  it("leaves a nested transaction without options working as before, savepoint included", async () => {
+    const queries: string[] = []
+    const logged = new Kysely<Database>({
+      dialect: new PGliteDialect(pglite),
+      log: (event) => {
+        queries.push(event.query.sql)
+      },
+    })
+    const result = await Db.transaction(
+      Db.transaction(insert("a")).flatMap(() => insert("b")),
+      {
+        isolationLevel: "repeatable read",
+      },
+    )
+      .provideService(Db.tag, logged)
+      .run()
+    expect(result.isRight()).toBe(true)
+    expect(queries.some((q) => q.toLowerCase().startsWith("savepoint"))).toBe(true)
+    expect(await ids()).toEqual(["a", "b"])
   })
 })
