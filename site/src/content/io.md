@@ -333,10 +333,21 @@ The line is the _declared_ channel, not whether something threw. `IO.async` and 
 `IO(...)` constructor are `IO<never, unknown, A>`, so their rejections are legitimate
 errors and stay `Failure`.
 
-Defects remain **recoverable** — `recover`, `recoverWith`, `fold`, and `mapError` treat a
-`Die` exactly as they treat a `Failure`, and `mapError` over a defect produces a `Failure`
-because your mapper returns a real `E`. `Exit.Die` records what the outcome was when
-nothing recovered it; it does not change what recovery catches.
+The typed error operators — `recover`, `recoverWith`, `fold`, `mapError`, and `catchTag`,
+`catchAll`, `tapError` and `retry` on top of them — see only a `Failure`. A `Die` passes them
+unchanged, so a crash stays a crash and reaches whatever logs it. To handle a defect, opt in
+with `catchDefect`:
+
+```typescript
+const parsed = IO.sync(() => JSON.parse(bad))
+  .recover(null) // doesn't catch it: a throw in IO.sync is a defect
+  .catchDefect((defect) =>
+    IO.fail({ _tag: "BadJson" as const, cause: defect }),
+  );
+```
+
+For a throw you mean to handle as an error, build the effect with `IO(() => ...)` or
+`IO.tryCatch(f, onError)` instead, and it is a `Failure` from the start.
 
 ```typescript
 // Both handlers are optional and fall back to the failure branch

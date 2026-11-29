@@ -72,11 +72,11 @@ describe("interruption is not recoverable", () => {
       expect(exit.orThrow()).toBe(1)
     })
 
-    it("still recovers a defect", async () => {
+    it("still handles a defect with catchDefect", async () => {
       const exit = await IO.sync(() => {
         throw new Error("defect")
       })
-        .recover(42)
+        .catchDefect(() => IO.succeed(42))
         .runExit()
 
       expect(exit.orThrow()).toBe(42)
@@ -143,11 +143,11 @@ describe("interruption is not recoverable", () => {
       expect(result.isRight() && result.value).toBe(1)
     })
 
-    it("still recovers a defect", () => {
+    it("still handles a defect with catchDefect", () => {
       const result = IO.sync(() => {
         throw new Error("defect")
       })
-        .recover(42)
+        .catchDefect(() => IO.succeed(42))
         .runSync()
 
       expect(result.isRight() && result.value).toBe(42)

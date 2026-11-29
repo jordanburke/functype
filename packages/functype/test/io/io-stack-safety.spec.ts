@@ -137,13 +137,14 @@ describe("nested steps don't overflow the stack under run()", () => {
 describe("a step that isn't an IO is a defect, not a crash", () => {
   const notAnIO = (): IO<never, never, number> => IO.succeed(1).flatMap(() => 5 as unknown as IO<never, never, number>)
 
-  it("reaches a recover under runSync and run", async () => {
-    expect(notAnIO().recover(0).runSyncOrThrow()).toBe(0)
-    expect(await notAnIO().recover(0).runOrThrow()).toBe(0)
+  it("reaches a catchDefect under runSync and run", async () => {
+    const zero = () => IO.succeed(0)
+    expect(notAnIO().catchDefect(zero).runSyncOrThrow()).toBe(0)
+    expect(await notAnIO().catchDefect(zero).runOrThrow()).toBe(0)
     expect(
       IO.fail("x")
         .recoverWith(() => 5 as unknown as IO<never, never, number>)
-        .recover(0)
+        .catchDefect(zero)
         .runSyncOrThrow(),
     ).toBe(0)
   })

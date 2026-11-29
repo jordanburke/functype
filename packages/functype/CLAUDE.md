@@ -326,8 +326,8 @@ Exit.succeed(v) / Exit.fail(e) / Exit.die(defect) / Exit.interrupted()
 // map/flatMap/mapError callback, and IO.die all produce non-E values.
 // The line is the *declared* channel, not whether something threw: IO.async and
 // IO(...) declare E = unknown, so their rejections stay Failure.
-// Defects stay RECOVERABLE — recover/recoverWith/fold/mapError treat Die as Failure;
-// mapError over a defect yields a Failure since the mapper returns a real E.
+// The typed error operators (recover/recoverWith/fold/mapError/catchTag/catchAll/tapError/retry)
+// see only Failure; a Die passes them unchanged (#659). catchDefect is the opt-in.
 // Since 2.0, run()'s Left holds only an E: a defect rejects with the raw value, an
 // interruption with an InterruptedError. runSync() follows it (Left for E, throw otherwise);
 // the sync interpreter returns an Exit, so it tells Fail from Die. runExit() never rejects.

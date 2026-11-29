@@ -172,12 +172,10 @@ export interface InterruptedExitOf<E extends Type, A extends Type> extends ExitB
  * into `Failure`, so a consumer that pattern-matched on `error._tag` got `undefined`
  * with no runtime signal that anything was wrong.
  *
- * Defects remain **recoverable** — `recover` / `recoverWith` / `fold` / `mapError`
- * treat `Die` exactly as they treat `Failure`. That is deliberate, and it is where
- * functype parts company with ZIO: promoting defects to uncatchable would silently
- * change what every existing `.recover()` catches. `Die` is an *observability* fix,
- * not a control-flow one — it records what the outcome really was when nothing
- * recovered it.
+ * The typed error operators — `recover`, `recoverWith`, `fold`, `mapError`, and
+ * `catchTag`, `catchAll`, `tapError` and `retry` on top of them — see only a `Failure`.
+ * A `Die` passes them unchanged, so a crash stays a crash (#659), as in Effect.
+ * `catchDefect` is the opt-in for handling one.
  *
  * `run()` and `runSync()` return `Either<E, A>`, which has no branch for a defect, so they
  * throw it instead. `Die` is observable through `runExit()` and through the `Exit` handed
@@ -314,9 +312,7 @@ const FailureProto = define<FailureExitOf<AnyE, AnyA>, "_tag" | "error">()("Fail
  * to that callback would be the exact type lie `Die` exists to end. A defect passes through
  * `mapError` unchanged, as an interruption does.
  *
- * (`IO`'s own `.mapError` *does* rewrite a defect — it reads the error channel directly rather than
- * through this method, and its callback is documented to receive `unknown`. That keeps the pre-`Die`
- * behaviour of `.mapError` intact for callers.)
+ * `IO`'s own `.mapError` follows the same rule: a defect passes it unchanged (#659).
  */
 const DieProto = define<DieExitOf<AnyE, AnyA>, "_tag" | "defect">()("Die", {
   [Symbol.toStringTag]: "Exit",

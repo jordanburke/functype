@@ -144,6 +144,7 @@ ts-builds' functype preset reports these through `@typescript-eslint/unbound-met
 - **`runSync()`** throws a defect instead of returning it in a `Left`.
 - **Mapping over a callback you don't own?** On 1.x, a throwing `map` callback gave a `Left`. On 2.x it's a defect. From 2.1.0, `io.mapTry(f, onError)` keeps the 1.x behaviour, with the throw as a typed error built by `onError`. On 2.0.0, write `io.flatMap((a) => IO.tryCatch(() => f(a), onError))`.
 - **A `throw` inside `IO.gen` is a defect.** Use `yield* IO.fail(e)` for a typed failure.
+- **From 2.5.0, the typed error operators don't catch a defect either.** `mapError`, `recover`, `recoverWith`, `fold`, `catchTag`, `catchAll`, `tapError` and `retry` see only typed failures, so `IO.sync(() => { throw e }).recover(x)` stays a defect. Handle one with `io.catchDefect(f)`, or build the effect with `IO(() => ...)` or `IO.tryCatch` so the throw is a typed failure.
 - **More defects:** `IO.race([])`, `IO.firstSuccessOf([])` and an `IO.service` whose service was never provided are now defects, so they reject `run()`.
 - **`runCancellable().result` rejects on a defect.** A caller that keeps only `cancel` gets an unhandled rejection; attach a handler to `result`.
 - **Fix:** attach a rejection handler to each `run()`, or use `runExit()`, which never rejects and reports all four outcomes.

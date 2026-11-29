@@ -80,7 +80,7 @@ export class InterruptedError extends Error {
  *
  * This is a **programmer error, not a domain failure**: it says the effect was built
  * wrong for the terminal it was run with, so recovery combinators deliberately do not
- * catch it (see {@link syncErrorChannel}). Before it had its own type it was a
+ * catch it, `catchDefect` included (see {@link syncDefectOf}). Before it had its own type it was a
  * plain `Error`, indistinguishable from a failed effect, so any downstream `.recover()`
  * absorbed it and silently produced the fallback — `IO.succeed(1).timeoutTo(50, 99)`
  * returned `Right(99)` under `runSync()`. See #246. It is a defect, so `runSync()` throws it.
@@ -217,6 +217,7 @@ type IOEffect<R, E, A> =
   // (the interpreter passes through whatever the failed effect produced), and keeping E only
   // in the return position makes IOEffect covariant in E — required for `<out E>` on IO.
   | { readonly _tag: "RecoverWith"; readonly effect: IO<R, unknown, unknown>; readonly f: (e: unknown) => IO<R, E, A> }
+  | { readonly _tag: "CatchDefect"; readonly effect: IO<R, E, A>; readonly f: (defect: unknown) => IO<R, E, A> }
   | {
       readonly _tag: "Fold"
       readonly effect: IO<R, unknown, unknown>
@@ -474,6 +475,23 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * Catches all errors (alias for recoverWith).
    */
   catchAll<R2 extends Type, E2 extends Type, B extends Type>(handler: (e: E) => IO<R2, E2, B>): IO<R | R2, E2, A | B>
+
+  /**
+   * Handles a defect: a throw from code whose type says it can't fail, such as an `IO.sync` thunk,
+   * a `map` or `flatMap` callback, or an `IO.gen` body, or an `IO.die`. The typed error operators
+   * (`mapError`, `recover`, `recoverWith`, `fold`, `catchTag`, `catchAll`, `tapError`, `retry`) never
+   * see one, so a crash stays a crash until you opt in here. A typed failure and an interruption
+   * pass through unchanged.
+   *
+   * @example
+   * ```typescript
+   * IO.sync(() => JSON.parse(raw))
+   *   .catchDefect((defect) => IO.fail({ _tag: "BadJson" as const, cause: defect }))
+   * ```
+   */
+  catchDefect<R2 extends Type, E2 extends Type, B extends Type>(
+    handler: (defect: unknown) => IO<R2, E2, B>,
+  ): IO<R | R2, E | E2, A | B>
 
   /**
    * Retries the effect up to n times on failure.
@@ -954,6 +972,10 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
     return this.recoverWith(handler)
   },
 
+  catchDefect(handler) {
+    return createIO(unsafeCoerce({ _tag: "CatchDefect", effect: this, f: handler }))
+  },
+
   retry(n) {
     if (n <= 0) return this
     return this.recoverWith(() => this.retry(n - 1))
@@ -1092,8 +1114,7 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
     if (exit.isSuccess()) {
       return unsafeCoerce(Try(() => exit.value))
     }
-    const channel = errorChannel(exit)
-    const error = channel ? channel.value : new Error("Effect was interrupted")
+    const error = exit.isFailure() ? exit.error : exit.isDie() ? exit.defect : new Error("Effect was interrupted")
     return unsafeCoerce(
       Try(() => {
         throw error
@@ -1160,33 +1181,28 @@ const createIO = <R extends Type, E extends Type, A extends Type>(effect: IOEffe
 }
 
 /**
- * The value in an Exit's error channel, if it has one: the typed error of a `Failure`,
- * or the defect of a `Die`. `undefined` for `Success` and `Interrupted`, which carry
- * neither.
+ * The typed error of a `Failure`, the only outcome the error operators (`mapError`, `recover`,
+ * `recoverWith`, `fold`, and `catchTag`, `catchAll`, `tapError` and `retry` on top of them) handle.
+ * A `Die` passes them unchanged, so a crash stays a crash (#659), and so does an `Interrupted`
+ * (#243). `catchDefect` is the opt-in for a `Die`.
  *
  * Wrapped in a box rather than returned bare because a `Failure` may legitimately carry
- * `undefined` as its error — `errorChannel(exit) === undefined` must mean "no error
- * channel", not "an error channel holding `undefined`".
- *
- * This is what makes a defect recoverable: every recovery combinator branches on this
- * rather than on `isFailure()`, so `recover` / `recoverWith` / `fold` / `mapError` see a
- * `Die` exactly as they saw it before `Die` existed. Interruption stays excluded (#243).
+ * `undefined` as its error — `failureOf(exit) === undefined` must mean "not a failure", not "a
+ * failure holding `undefined`".
  */
-const errorChannel = (exit: ExitType<unknown, unknown>): { readonly value: unknown } | undefined => {
-  if (exit._tag === "Failure") return { value: exit.error }
-  if (exit._tag === "Die") return { value: exit.defect }
-  return undefined
-}
+const failureOf = (exit: ExitType<unknown, unknown>): { readonly value: unknown } | undefined =>
+  exit._tag === "Failure" ? { value: exit.error } : undefined
 
 /**
- * The sync interpreter's {@link errorChannel}: the same, except that a `Die` holding an
- * `UnsupportedSyncOperationError` has none. That defect says the effect contains `timeout`,
- * `race` or `sleep`, which have no sync semantics. Recovering from it would hide the mistake and
- * hand back the fallback as if the effect had genuinely failed (#246), so it passes every recovery
- * boundary unchanged. The async interpreter never produces it.
+ * The defect of a `Die`, the outcome `catchDefect` handles. The sync interpreter leaves out an
+ * `UnsupportedSyncOperationError`: it says the effect contains `timeout`, `race` or `sleep`, which
+ * have no sync semantics, and handling it would hide that mistake (#246).
  */
-const syncErrorChannel = (exit: ExitType<unknown, unknown>): { readonly value: unknown } | undefined =>
-  exit._tag === "Die" && exit.defect instanceof UnsupportedSyncOperationError ? undefined : errorChannel(exit)
+const defectOf = (exit: ExitType<unknown, unknown>): { readonly value: unknown } | undefined =>
+  exit._tag === "Die" ? { value: exit.defect } : undefined
+
+const syncDefectOf = (exit: ExitType<unknown, unknown>): { readonly value: unknown } | undefined =>
+  exit._tag === "Die" && exit.defect instanceof UnsupportedSyncOperationError ? undefined : defectOf(exit)
 
 /**
  * The context a run starts with. A context never changes (`add` and `merge` build new ones), so one
@@ -1250,7 +1266,7 @@ type AnyEffect = IOEffect<Type, Type, Type>
  */
 type Wrapper = Extract<
   AnyEffect,
-  { readonly _tag: "Map" | "FlatMap" | "MapError" | "Recover" | "RecoverWith" | "Fold" }
+  { readonly _tag: "Map" | "FlatMap" | "MapError" | "Recover" | "RecoverWith" | "CatchDefect" | "Fold" }
 >
 
 /**
@@ -1321,6 +1337,7 @@ const runEffectSync = <R extends Type, E extends Type, A extends Type>(
           case "MapError":
           case "Recover":
           case "RecoverWith":
+          case "CatchDefect":
           case "Fold":
             stack.push(fx, ctx)
             fx = _fx(fx.effect)
@@ -1367,15 +1384,15 @@ const runEffectSync = <R extends Type, E extends Type, A extends Type>(
           }
           break
         case "MapError": {
-          const channel = syncErrorChannel(exit)
+          const channel = failureOf(exit)
           if (channel) exit = Exit.fail(callAlone1(wrapper.f, channel.value))
           break
         }
         case "Recover":
-          if (syncErrorChannel(exit)) exit = Exit.succeed(wrapper.fallback)
+          if (failureOf(exit)) exit = Exit.succeed(wrapper.fallback)
           break
         case "RecoverWith": {
-          const channel = syncErrorChannel(exit)
+          const channel = failureOf(exit)
           if (channel) {
             fx = _fx(callAlone1(wrapper.f, channel.value))
             ctx = wrapperContext
@@ -1383,8 +1400,17 @@ const runEffectSync = <R extends Type, E extends Type, A extends Type>(
           }
           break
         }
+        case "CatchDefect": {
+          const defect = syncDefectOf(exit)
+          if (defect) {
+            fx = _fx(callAlone1(wrapper.f, defect.value))
+            ctx = wrapperContext
+            exit = undefined
+          }
+          break
+        }
         case "Fold": {
-          const channel = syncErrorChannel(exit)
+          const channel = failureOf(exit)
           if (channel) exit = Exit.succeed(callAlone1(wrapper.onFailure, channel.value))
           else if (exit._tag === "Success") exit = Exit.succeed(callAlone1(wrapper.onSuccess, exit.value))
           break
@@ -1598,6 +1624,7 @@ const runEffect = async <R extends Type, E extends Type, A extends Type>(
           case "MapError":
           case "Recover":
           case "RecoverWith":
+          case "CatchDefect":
           case "Fold":
             stack.push(fx, ctx)
             fx = _fx(fx.effect)
@@ -1653,9 +1680,8 @@ const runEffect = async <R extends Type, E extends Type, A extends Type>(
           }
           break
         case "MapError": {
-          const channel = errorChannel(exit)
-          // A mapped defect becomes a `Failure`: the caller's mapper returns a genuine `E`,
-          // so the outcome really is a typed failure from here on.
+          const channel = failureOf(exit)
+          // Only a `Failure` is mapped; a `Die` passes unchanged (#659).
           if (channel)
             exit = skipHandlerWhenCancelled(exit, cancelled()) ?? Exit.fail(callAlone1(wrapper.f, channel.value))
           break
@@ -1664,10 +1690,10 @@ const runEffect = async <R extends Type, E extends Type, A extends Type>(
           // Only something in the error channel is recoverable. Success passes through, and
           // so does Interrupted — interruption is control flow, not a domain error, so a
           // fallback must never convert a cancelled effect into a successful value.
-          if (errorChannel(exit)) exit = skipHandlerWhenCancelled(exit, cancelled()) ?? Exit.succeed(wrapper.fallback)
+          if (failureOf(exit)) exit = skipHandlerWhenCancelled(exit, cancelled()) ?? Exit.succeed(wrapper.fallback)
           break
         case "RecoverWith": {
-          const channel = errorChannel(exit)
+          const channel = failureOf(exit)
           if (channel) {
             const skipped = skipHandlerWhenCancelled<unknown, unknown>(exit, cancelled())
             if (skipped) {
@@ -1680,8 +1706,22 @@ const runEffect = async <R extends Type, E extends Type, A extends Type>(
           }
           break
         }
+        case "CatchDefect": {
+          const defect = defectOf(exit)
+          if (defect) {
+            const skipped = skipHandlerWhenCancelled<unknown, unknown>(exit, cancelled())
+            if (skipped) {
+              exit = skipped
+            } else {
+              fx = _fx(callAlone1(wrapper.f, defect.value))
+              ctx = wrapperContext
+              exit = undefined
+            }
+          }
+          break
+        }
         case "Fold": {
-          const channel = errorChannel(exit)
+          const channel = failureOf(exit)
           if (channel) {
             exit =
               skipHandlerWhenCancelled(exit, cancelled()) ?? Exit.succeed(callAlone1(wrapper.onFailure, channel.value))

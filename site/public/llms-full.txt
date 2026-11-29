@@ -1497,7 +1497,7 @@ Provides conversion to Promise for async interop:
        under it without a parent. Core ships only the type-only `SpanTracer` contract
        (`start`, `run`, `end`), provided with `provideService(SpanTracer, tracer)`; with none, it's a no-op
      - Generator do-notation (`IO.gen`) and builder do-notation (`IO.Do`)
-     - Error handling: catchTag, catchAll, retry, retryWithDelay, retryWhile, retryWithBackoff
+     - Error handling: catchTag, catchAll, catchDefect, retry, retryWithDelay, retryWhile, retryWithBackoff
      - Value-driven repetition: repeatUntil, repeatWhile, IO.iterate (bounded by RepeatExhausted)
      - Execution methods: run(), runOrThrow(), runSync(), runSyncOrThrow(), runExit(), runOption(), runTry(), runCancellable()
      - Outcomes: `Exit<E, A>` = Success | Failure | Die | Interrupted, returned by runExit().
@@ -1505,7 +1505,8 @@ Provides conversion to Promise for async interop:
        a value that is not an `E` (a throwing `IO.sync` thunk, a throwing map/flatMap/mapError
        callback, or `IO.die`). `run()` returns `Either`, which has no branch for either a defect
        or an interruption, so both arrive in the `Left`; `runExit()` is what keeps them apart.
-       Defects stay recoverable — recover/recoverWith/fold/mapError treat `Die` as `Failure`.
+       The typed error operators (recover/recoverWith/fold/mapError/catchTag/catchAll/tapError/retry)
+       see only `Failure`; a `Die` passes them unchanged. `catchDefect` is the opt-in.
        `fold`'s `onDie` and `match`'s `Die` are optional and fall back to the failure handler.
    - Testing utilities:
      - **TestClock**: Controlled time for testing timeouts/delays
@@ -2698,10 +2699,21 @@ The line is the _declared_ channel, not whether something threw. `IO.async` and 
 `IO(...)` constructor are `IO<never, unknown, A>`, so their rejections are legitimate
 errors and stay `Failure`.
 
-Defects remain **recoverable** — `recover`, `recoverWith`, `fold`, and `mapError` treat a
-`Die` exactly as they treat a `Failure`, and `mapError` over a defect produces a `Failure`
-because your mapper returns a real `E`. `Exit.Die` records what the outcome was when
-nothing recovered it; it does not change what recovery catches.
+The typed error operators — `recover`, `recoverWith`, `fold`, `mapError`, and `catchTag`,
+`catchAll`, `tapError` and `retry` on top of them — see only a `Failure`. A `Die` passes them
+unchanged, so a crash stays a crash and reaches whatever logs it. To handle a defect, opt in
+with `catchDefect`:
+
+```typescript
+const parsed = IO.sync(() => JSON.parse(bad))
+  .recover(null) // doesn't catch it: a throw in IO.sync is a defect
+  .catchDefect((defect) =>
+    IO.fail({ _tag: "BadJson" as const, cause: defect }),
+  );
+```
+
+For a throw you mean to handle as an error, build the effect with `IO(() => ...)` or
+`IO.tryCatch(f, onError)` instead, and it is a `Failure` from the start.
 
 ```typescript
 // Both handlers are optional and fall back to the failure branch
@@ -5362,6 +5374,7 @@ Implements: Functor, Monad, Foldable, Matchable
 
 - `.catchTag(tag, f)`
 - `.catchAll(f)`
+- `.catchDefect(f)`
 - `.retry(n)`
 - `.retryWithDelay(n, ms)`
 - `.retryWhile({ n, while, delayMs? })`
@@ -5431,7 +5444,7 @@ Outcome of running an IO effect — Success | Failure | Die | Interrupted, retur
 - `Exit.fromOption(o, onNone)`
 - `// after a guard: .value / .error / .defect / .fiberId`
 - `// onDie / Die are optional and fall back to the failure handler`
-- `// defects stay recoverable: .recover/.recoverWith/.fold/.mapError treat Die as Failure`
+- `// error operators see only Failure; a Die passes them, so use .catchDefect(f) to handle one`
 
 ### Http
 

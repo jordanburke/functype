@@ -9,7 +9,7 @@ const permanent = (message: string): TaggedError => ({ _tag: "Permanent", messag
 describe("IO.retryWhile", () => {
   it("does not retry when predicate returns false", async () => {
     let attempts = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       attempts++
       throw permanent("no retry")
     }).retryWhile({
@@ -23,7 +23,7 @@ describe("IO.retryWhile", () => {
 
   it("retries up to n when predicate returns true", async () => {
     let attempts = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       attempts++
       throw transient("flaky")
     }).retryWhile({
@@ -37,7 +37,7 @@ describe("IO.retryWhile", () => {
 
   it("eventually succeeds when predicate gates retries", async () => {
     let attempts = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       attempts++
       if (attempts < 3) throw transient("not yet")
       return "ok"
@@ -53,7 +53,7 @@ describe("IO.retryWhile", () => {
 
   it("passes a 1-indexed attempt number to the predicate", async () => {
     const seenAttempts: number[] = []
-    const io = IO.sync(() => {
+    const io = IO(() => {
       throw transient("always")
     }).retryWhile({
       n: 3,
@@ -69,7 +69,7 @@ describe("IO.retryWhile", () => {
 
   it("honors optional delayMs between attempts", async () => {
     const timestamps: number[] = []
-    const io = IO.sync(() => {
+    const io = IO(() => {
       timestamps.push(Date.now())
       throw transient("retry me")
     }).retryWhile({
@@ -96,7 +96,7 @@ describe("IO.retryWithBackoff", () => {
 
   it("uses exponential schedule baseMs * factor^(attempt-1) when jitter is off", async () => {
     const timestamps: number[] = []
-    const io = IO.sync(() => {
+    const io = IO(() => {
       timestamps.push(Date.now())
       throw transient("retry")
     }).retryWithBackoff({
@@ -123,7 +123,7 @@ describe("IO.retryWithBackoff", () => {
 
   it("caps the per-attempt delay at maxMs", async () => {
     const timestamps: number[] = []
-    const io = IO.sync(() => {
+    const io = IO(() => {
       timestamps.push(Date.now())
       throw transient("retry")
     }).retryWithBackoff({
@@ -145,7 +145,7 @@ describe("IO.retryWithBackoff", () => {
   it("applies full jitter ± 50% when jitter is enabled", async () => {
     // With Math.random = 0, jitter multiplier = 0.5, so delay is half the computed.
     const timestamps: number[] = []
-    const io = IO.sync(() => {
+    const io = IO(() => {
       timestamps.push(Date.now())
       throw transient("retry")
     }).retryWithBackoff({
@@ -164,7 +164,7 @@ describe("IO.retryWithBackoff", () => {
 
   it("respects the while predicate (no retry on permanent errors)", async () => {
     let attempts = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       attempts++
       throw permanent("nope")
     }).retryWithBackoff({
@@ -180,7 +180,7 @@ describe("IO.retryWithBackoff", () => {
 
   it("stops after n attempts even with a retry-all predicate", async () => {
     let attempts = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       attempts++
       throw transient("always")
     }).retryWithBackoff({

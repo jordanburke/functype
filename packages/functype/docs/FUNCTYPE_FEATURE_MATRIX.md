@@ -368,7 +368,7 @@ Provides conversion to Promise for async interop:
        under it without a parent. Core ships only the type-only `SpanTracer` contract
        (`start`, `run`, `end`), provided with `provideService(SpanTracer, tracer)`; with none, it's a no-op
      - Generator do-notation (`IO.gen`) and builder do-notation (`IO.Do`)
-     - Error handling: catchTag, catchAll, retry, retryWithDelay, retryWhile, retryWithBackoff
+     - Error handling: catchTag, catchAll, catchDefect, retry, retryWithDelay, retryWhile, retryWithBackoff
      - Value-driven repetition: repeatUntil, repeatWhile, IO.iterate (bounded by RepeatExhausted)
      - Execution methods: run(), runOrThrow(), runSync(), runSyncOrThrow(), runExit(), runOption(), runTry(), runCancellable()
      - Outcomes: `Exit<E, A>` = Success | Failure | Die | Interrupted, returned by runExit().
@@ -376,7 +376,8 @@ Provides conversion to Promise for async interop:
        a value that is not an `E` (a throwing `IO.sync` thunk, a throwing map/flatMap/mapError
        callback, or `IO.die`). `run()` returns `Either`, which has no branch for either a defect
        or an interruption, so both arrive in the `Left`; `runExit()` is what keeps them apart.
-       Defects stay recoverable — recover/recoverWith/fold/mapError treat `Die` as `Failure`.
+       The typed error operators (recover/recoverWith/fold/mapError/catchTag/catchAll/tapError/retry)
+       see only `Failure`; a `Die` passes them unchanged. `catchDefect` is the opt-in.
        `fold`'s `onDie` and `match`'s `Die` are optional and fall back to the failure handler.
    - Testing utilities:
      - **TestClock**: Controlled time for testing timeouts/delays

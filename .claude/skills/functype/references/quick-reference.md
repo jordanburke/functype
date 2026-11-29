@@ -409,9 +409,10 @@ A **defect** is anything in the error channel the declared type says can't be th
 the *declared* channel, not whether something threw — `IO.async` and `IO(...)` declare
 `E = unknown`, so their rejections stay `Failure`.
 
-Defects stay **recoverable**: `recover` / `recoverWith` / `fold` / `mapError` treat a
-`Die` exactly as a `Failure`. `Exit.Die` records what the outcome was when nothing
-recovered it. `runSync()` follows `run()`: a typed failure is a `Left`, and a defect or an
+The typed error operators (`recover`, `recoverWith`, `fold`, `mapError`, `catchTag`,
+`catchAll`, `tapError`, `retry`) see only a `Failure`: a `Die` passes them unchanged, so a
+crash stays a crash. Opt in with `io.catchDefect((defect) => ...)`. For a throw you mean
+to handle, build the effect with `IO(() => ...)` or `IO.tryCatch`, not `IO.sync`. `runSync()` follows `run()`: a typed failure is a `Left`, and a defect or an
 interruption is thrown.
 
 ## HTTP (1.3+)

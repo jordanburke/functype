@@ -184,11 +184,11 @@ describe("error boxing", () => {
       }
     })
 
-    it("still lets a defect be recovered before it ever reaches the bridge", async () => {
+    it("still lets catchDefect handle a defect before it ever reaches the bridge", async () => {
       const fn = ioMutationFn(() =>
         IO.sync<number>(() => {
           throw new Error("thunk bug")
-        }).recover(42),
+        }).catchDefect(() => IO.succeed(42)),
       )
 
       await expect(fn()).resolves.toBe(42)

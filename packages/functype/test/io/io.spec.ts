@@ -1810,7 +1810,7 @@ describe("Dependency Injection", () => {
   describe("retry", () => {
     it("should retry on failure up to n times", async () => {
       let attempts = 0
-      const io = IO.sync(() => {
+      const io = IO(() => {
         attempts++
         if (attempts < 3) {
           throw new Error("not yet")
@@ -1825,7 +1825,7 @@ describe("Dependency Injection", () => {
 
     it("should fail after exhausting retries", async () => {
       let attempts = 0
-      const io = IO.sync(() => {
+      const io = IO(() => {
         attempts++
         throw new Error("always fails")
       }).retry(2)
@@ -1836,7 +1836,7 @@ describe("Dependency Injection", () => {
 
     it("should not retry on success", async () => {
       let attempts = 0
-      const io = IO.sync(() => {
+      const io = IO(() => {
         attempts++
         return "immediate success"
       }).retry(5)
@@ -1852,7 +1852,7 @@ describe("Dependency Injection", () => {
       let attempts = 0
       const timestamps: number[] = []
 
-      const io = IO.sync(() => {
+      const io = IO(() => {
         timestamps.push(Date.now())
         attempts++
         if (attempts < 3) {
