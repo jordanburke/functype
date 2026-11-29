@@ -1,6 +1,6 @@
 {
   "name": "functype-hono",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Hono for functype — respond to a request from an IO, and call a typed Hono client as an IO",
   "keywords": [
     "functype",
