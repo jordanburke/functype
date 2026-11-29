@@ -63,9 +63,9 @@ describe("run() rejects on a defect or an interruption", () => {
     expect(result.isLeft() && result.value).toBe(error)
   })
 
-  it("still resolves Left for a recovered defect, mapped to a typed error", async () => {
+  it("still resolves Left for a defect that catchDefect turns into a typed error", async () => {
     const result = await IO.die("bug")
-      .mapError(() => "mapped" as const)
+      .catchDefect(() => IO.fail("mapped" as const))
       .run()
     expect(result.isLeft() && result.value).toBe("mapped")
   })
@@ -218,12 +218,25 @@ describe("runSync() tells typed failures from defects", () => {
     expect(thrown(() => IO.async(() => Promise.resolve(1)).runSync())).toBeInstanceOf(Error)
   })
 
-  it("lets recover catch a defect, as the async interpreter does", () => {
-    expect(IO.die("bug").recover(7).runSync().orThrow()).toBe(7)
+  it("lets catchDefect catch a defect, as the async interpreter does", () => {
+    expect(
+      IO.die("bug")
+        .catchDefect(() => IO.succeed(7))
+        .runSync()
+        .orThrow(),
+    ).toBe(7)
   })
 
-  it("still keeps UnsupportedSyncOperationError past recover, and throws it", () => {
+  it("still keeps UnsupportedSyncOperationError past recover and catchDefect, and throws it", () => {
     expect(thrown(() => IO.succeed(1).timeout(5).recover(7).runSync())).toBeInstanceOf(UnsupportedSyncOperationError)
+    expect(
+      thrown(() =>
+        IO.succeed(1)
+          .timeout(5)
+          .catchDefect(() => IO.succeed(7))
+          .runSync(),
+      ),
+    ).toBeInstanceOf(UnsupportedSyncOperationError)
   })
 
   it("runSyncOrThrow throws the typed error itself", () => {

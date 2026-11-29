@@ -373,8 +373,10 @@ if (exit.isSuccess()) exit.value // each guard narrows to its field: .value / .e
 exit.fold(onFailure, onSuccess) // optional 3rd and 4th handlers: onInterrupted, onDie
 exit.match({ Success: onSuccess, Failure: onFailure, Interrupted: onInterrupted }) // Die is optional
 
-// Defects stay recoverable: recover / recoverWith / fold / mapError treat a Die exactly
-// as a Failure. Exit.Die records what the outcome was when nothing recovered it.
+// The typed error operators (recover / recoverWith / fold / mapError / catchTag / catchAll /
+// tapError / retry) see only a Failure: a Die passes them unchanged, so a crash stays a crash.
+// Opt in with io.catchDefect((defect) => ...). To make a throw a typed failure, build the
+// effect with IO(() => ...) or IO.tryCatch, not IO.sync.
 ```
 
 ### Tuple - Type-safe Fixed-length Array

@@ -6,6 +6,11 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **A defect passes the typed error operators unchanged** (#659). `mapError`, `recover`, `recoverWith`, `fold`, `match`, and `catchTag`, `catchAll`, `tapError` and `retry` on top of them, now see only a `Failure`. Before, a `Die` reached them as if it were an `E`: `IO.die(e).mapError(toAppError)` gave a typed `Failure`, so a wrapper such as `Db.transaction(program).mapError(toAppError)` turned every crash inside `program` into an ordinary failure, and code that treats a `Die` as a crash (log it, answer 500) never saw it. This matches Effect.
+  - **New: `io.catchDefect((defect) => ...)`** handles a defect, on both interpreters. A typed failure, a success and an interruption pass it unchanged.
+  - **What needs a change:** code that relied on catching a throw from `IO.sync`, a `map` or `flatMap` callback, an `IO.gen` body, or `IO.die`. This change is silent at compile time, so search for it: `IO.sync(() => { ... throw ... }).retry(3)` no longer retries, and `.recover(x)` after one no longer recovers. Build an effect whose throw you mean to handle with `IO(() => ...)` or `IO.tryCatch(f, onError)`, whose throws are typed failures, or add `.catchDefect(...)`. `IO.async` and `IO(...)` rejections were always typed failures and still are.
+  - `runTry()` still turns a defect into a `Failure` `Try`, and `Exit`'s `fold` and `match` still take an optional `onDie`.
+
 ## 2.4.0 - 2026-11-29
 
 - **`fold` and `match` take branches of different types** (#653). Before, both branches had to return one type, inferred from the first, so `Option(row).fold(() => IO.fail(err), (r) => IO.succeed(r.name))` failed with "Type 'IO<never, never, string>' is not assignable to type 'IO<never, Forbidden, never>'" until the call had a type argument. Now the result is the union of the branch types, as in Effect's `Option.match`: `IO<never, Forbidden, never> | IO<never, never, string>`, which assigns to `IO<never, Forbidden, string>` and works with `flatMap` and `yield*`.

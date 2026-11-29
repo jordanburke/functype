@@ -342,7 +342,7 @@ export const TYPES: Record<string, TypeData> = {
         "Exit.fromOption(o, onNone)",
         "// after a guard: .value / .error / .defect / .fiberId",
         "// onDie / Die are optional and fall back to the failure handler",
-        "// defects stay recoverable: .recover/.recoverWith/.fold/.mapError treat Die as Failure",
+        "// error operators see only Failure; a Die passes them, so use .catchDefect(f) to handle one",
       ],
     },
   },

@@ -130,53 +130,130 @@ describe("defects are distinguishable from typed failures", () => {
    * to uncatchable (the ZIO model) would silently change what every existing `.recover()`
    * catches, so recovery treats a defect exactly as it treated one before.
    */
-  describe("defects remain recoverable", () => {
+  // The typed error operators see only `Failure`, so a crash stays a crash (#659).
+  // `catchDefect` is the opt-in.
+  describe("defects pass the typed error operators", () => {
     const dies = () =>
       IO.sync<number>(() => {
         throw new Error("defect")
       })
 
-    it("recover turns a defect into the fallback", async () => {
-      const exit = await dies().recover(42).runExit()
+    const isDefect = (exit: { isDie: () => boolean; toValue: () => unknown }) =>
+      exit.isDie() && (exit.toValue() as { defect: Error }).defect.message === "defect"
 
-      expect(exit.isSuccess()).toBe(true)
-      expect(exit.orThrow()).toBe(42)
+    it("recover, recoverWith, catchAll and fold leave a defect a Die", async () => {
+      const handled: string[] = []
+      expect(isDefect(await dies().recover(42).runExit())).toBe(true)
+      expect(
+        isDefect(
+          await dies()
+            .recoverWith(() => {
+              handled.push("recoverWith")
+              return IO.succeed(7)
+            })
+            .runExit(),
+        ),
+      ).toBe(true)
+      expect(
+        isDefect(
+          await dies()
+            .catchAll(() => IO.succeed(7))
+            .runExit(),
+        ),
+      ).toBe(true)
+      expect(
+        isDefect(
+          await dies()
+            .fold(
+              () => "recovered",
+              () => "ok",
+            )
+            .runExit(),
+        ),
+      ).toBe(true)
+      expect(handled).toEqual([])
     })
 
-    it("recoverWith receives the defect", async () => {
-      const seen: unknown[] = []
-      const exit = await dies()
-        .recoverWith((e) => {
-          seen.push(e)
-          return IO.succeed(7)
-        })
-        .runExit()
+    it("mapError, catchTag and tapError leave a defect a Die, without calling the handler", async () => {
+      const handled: string[] = []
+      expect(
+        isDefect(
+          await dies()
+            .mapError(() => {
+              handled.push("mapError")
+              return { _tag: "Mapped" as const }
+            })
+            .runExit(),
+        ),
+      ).toBe(true)
+      const tagged = IO.sync<number>(() => {
+        throw new Error("defect")
+      }).flatMap((n) => (n > 0 ? IO.succeed(n) : IO.fail({ _tag: "Low" as const })))
+      expect(isDefect(await tagged.catchTag("Low", () => IO.succeed(0)).runExit())).toBe(true)
+      expect(
+        isDefect(
+          await dies()
+            .tapError(() => handled.push("tapError"))
+            .runExit(),
+        ),
+      ).toBe(true)
+      expect(handled).toEqual([])
+    })
 
-      expect(exit.orThrow()).toBe(7)
+    it("retry doesn't retry a defect", async () => {
+      let attempts = 0
+      const exit = await IO.sync<number>(() => {
+        attempts++
+        throw new Error("defect")
+      })
+        .retry(3)
+        .runExit()
+      expect(exit.isDie()).toBe(true)
+      expect(attempts).toBe(1)
+    })
+
+    it("catchDefect handles a defect, on both interpreters", async () => {
+      const seen: unknown[] = []
+      const handled = dies().catchDefect((defect) => {
+        seen.push(defect)
+        return IO.succeed(7)
+      })
+      expect((await handled.runExit()).orThrow()).toBe(7)
+      expect(handled.runSyncOrThrow()).toBe(7)
       expect((seen[0] as Error).message).toBe("defect")
     })
 
-    it("fold routes a defect to onFailure", async () => {
+    it("catchDefect can turn a defect into a typed failure", async () => {
       const exit = await dies()
-        .fold(
-          () => "recovered",
-          () => "ok",
-        )
+        .catchDefect(() => IO.fail({ _tag: "Crashed" as const }))
         .runExit()
-
-      expect(exit.orThrow()).toBe("recovered")
+      expect(exit.isFailure()).toBe(true)
+      expect(exit.toValue().error).toEqual({ _tag: "Crashed" })
     })
 
-    // Mapping a defect yields a *Failure*: the caller's mapper returns a genuine `E`, so
-    // from that point on the outcome really is a typed failure.
-    it("mapError rewrites a defect into a typed failure", async () => {
-      const exit = await dies()
-        .mapError(() => ({ _tag: "Mapped" as const }))
+    it("catchDefect passes a typed failure and a success through", async () => {
+      const failed = await IO.fail({ _tag: "Typed" as const })
+        .catchDefect(() => IO.succeed("handled"))
         .runExit()
+      expect(failed.isFailure()).toBe(true)
+      expect(
+        (
+          await IO.succeed(1)
+            .catchDefect(() => IO.succeed(2))
+            .runExit()
+        ).orThrow(),
+      ).toBe(1)
+    })
 
-      expect(exit.isFailure()).toBe(true)
-      expect(exit.isDie()).toBe(false)
-      expect(exit.toValue().error).toEqual({ _tag: "Mapped" })
+    it("a typed failure still reaches the error operators", async () => {
+      expect((await IO.fail("typed").recover(42).runExit()).orThrow()).toBe(42)
+      expect(
+        (
+          await IO(() => JSON.parse("{"))
+            .recover("bad")
+            .runExit()
+        ).orThrow(),
+      ).toBe("bad")
     })
   })
 

@@ -188,7 +188,7 @@ describe("value axis composes with error axis", () => {
     // Pattern: every third call throws transiently; otherwise returns an incrementing counter.
     // With retry(3), each transient throw is recovered; repeatUntil advances the successful values.
     let succeeded = 0
-    const io = IO.sync(() => {
+    const io = IO(() => {
       calls++
       if (calls % 3 === 0) throw transient("flake")
       succeeded++

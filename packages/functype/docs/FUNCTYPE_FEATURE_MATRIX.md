@@ -376,7 +376,8 @@ Provides conversion to Promise for async interop:
        a value that is not an `E` (a throwing `IO.sync` thunk, a throwing map/flatMap/mapError
        callback, or `IO.die`). `run()` returns `Either`, which has no branch for either a defect
        or an interruption, so both arrive in the `Left`; `runExit()` is what keeps them apart.
-       Defects stay recoverable — recover/recoverWith/fold/mapError treat `Die` as `Failure`.
+       The typed error operators (recover/recoverWith/fold/mapError/catchTag/catchAll/tapError/retry)
+       see only `Failure`; a `Die` passes them unchanged. `catchDefect` is the opt-in.
        `fold`'s `onDie` and `match`'s `Die` are optional and fall back to the failure handler.
    - Testing utilities:
      - **TestClock**: Controlled time for testing timeouts/delays
