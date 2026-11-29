@@ -6,6 +6,9 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **`IO` is covariant in `R`, the services it needs** (#654), as it already was in its error and value types, and as Effect's `Effect` is. An IO that needs fewer services now fits where one needing more is expected: `IO<never, E, A>` assigns to `IO<Db, E, A>`, `IO<Db, E, A>` to `IO<Db | Log, E, A>`, and `flag ? IO.fail(err) : Db.query(...)` is one IO. An IO that needs a service still can't pass as one that needs none, so `run()` still demands every service be provided.
+  - functype-kysely drops its internal `widen` helper, which existed only to work around this.
+
 ## 2.3.0 - 2026-11-28
 
 - **New package: `functype-hono`.** Hono for functype, on both sides of the wire.

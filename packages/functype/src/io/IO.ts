@@ -319,7 +319,7 @@ export type IOGenErrors<Y> = 0 extends 1 & Y ? unknown : Y extends IO<infer _R, 
  * @typeParam E - Error type (typed failures)
  * @typeParam A - Success type (value produced on success)
  */
-export interface IO<in out R extends Type, out E extends Type, out A extends Type> {
+export interface IO<out R extends Type, out E extends Type, out A extends Type> {
   readonly [Symbol.toStringTag]: string
   /**
    * Internal effect representation (symbol-keyed for opacity)

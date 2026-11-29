@@ -2,8 +2,6 @@ import type { IOType } from "functype"
 import { IO, Option } from "functype"
 import type { Kysely, KyselyPlugin } from "kysely"
 
-import { widen } from "./widen"
-
 /**
  * One transaction or savepoint: the connection-level state that IO's own types can't carry.
  *
@@ -66,9 +64,9 @@ const acquire = (scope: Scope): IOType<never, never, () => void> =>
 /** Runs `io` while holding `scope`'s lock, and unlocks on every outcome. */
 export const withLock = <R, E, A>(scope: Scope, io: IOType<R, E, A>): IOType<R, E, A> =>
   IO.bracket(
-    widen<R, E>()(acquire(scope)),
+    acquire(scope),
     () => io,
-    (unlock) => widen<R, never>()(IO.sync(unlock)),
+    (unlock) => IO.sync(unlock),
   )
 
 /** Records why the scope can't commit. The first reason stands. */
@@ -99,7 +97,7 @@ export const lockedQuery = <E, A>(
   IO.sync((): { started: boolean; signal: Option<AbortSignal> } => ({ started: false, signal: Option.none() })).flatMap(
     (call) =>
       IO.bracketExit(
-        widen<never, E>()(acquire(scope)),
+        acquire(scope),
         () =>
           IO.tryAsync((signal) => {
             call.started = true
