@@ -302,6 +302,31 @@ describe("fold and match on a union receiver", () => {
     expect((await io.run()).orThrow()).toBe(0)
   })
 
+  it("runs a fold whose branches are different IOs", async () => {
+    const load: IOType<never, Forbidden, string> = IO.fail(forbidden)
+    const io = some.fold(
+      () => load,
+      (r) => IO.succeed(r.name),
+    )
+    expectTypeOf(io.run()).resolves.toEqualTypeOf<Either<Forbidden, string>>()
+    expect((await io.run()).orThrow()).toBe("ada")
+    const mapped = none.fold(
+      () => IO.sync(() => 1),
+      () => IO.async(async () => 2),
+    )
+    expect(await mapped.map((n) => n + 1).runOrThrow()).toBe(2)
+    expect(
+      (
+        await none
+          .fold(
+            () => IO.fail(forbidden),
+            (r) => IO.succeed(r.name),
+          )
+          .runExit()
+      ).isFailure(),
+    ).toBe(true)
+  })
+
   it("still resolves on a union of two Eithers, two Options, and an Option or a Try", () => {
     const either = (v: number) => {
       if (v > 0) return Right<string, number>(v)

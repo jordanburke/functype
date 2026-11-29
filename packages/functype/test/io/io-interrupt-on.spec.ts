@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest"
 
 import type { Either } from "@/either"
-import type { IO as IOType } from "@/io"
+import type { ExitType, IO as IOType } from "@/io"
 import { InterruptedError, IO } from "@/io"
 
 /**
@@ -371,8 +371,6 @@ describe("IO.runExit({ signal })", () => {
 
   it("keeps E unchanged", () => {
     const signal = new AbortController().signal
-    expectTypeOf(IO.fail("boom" as const).runExit({ signal })).resolves.toEqualTypeOf<
-      Awaited<ReturnType<IOType<never, "boom", never>["runExit"]>>
-    >()
+    expectTypeOf(IO.fail("boom" as const).runExit({ signal })).resolves.toEqualTypeOf<ExitType<"boom", never>>()
   })
 })

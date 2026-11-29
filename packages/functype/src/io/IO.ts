@@ -639,14 +639,14 @@ export interface IO<in out R extends Type, out E extends Type, out A extends Typ
    * so that one resolves as a `Left`.
    * Requires R = never.
    */
-  run(this: Runnable<R, E, A>): Promise<Either<E, A>>
+  run<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): Promise<Either<EE, AA>>
 
   /**
    * Runs the effect and returns a Promise of the value.
    * Throws on any error (typed E, defect, or interrupt).
    * Requires R = never.
    */
-  runOrThrow(this: Runnable<R, E, A>): Promise<A>
+  runOrThrow<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): Promise<AA>
 
   /**
    * Runs a sync effect and returns an Either of its typed error or its value.
@@ -657,14 +657,14 @@ export interface IO<in out R extends Type, out E extends Type, out A extends Typ
    * {@link UnsupportedSyncOperationError}.
    * Requires R = never.
    */
-  runSync(this: Runnable<R, E, A>): Either<E, A>
+  runSync<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): Either<EE, AA>
 
   /**
    * Runs a sync effect and returns the value.
    * Throws on any error or if the effect is async.
    * Requires R = never.
    */
-  runSyncOrThrow(this: Runnable<R, E, A>): A
+  runSyncOrThrow<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): AA
 
   /**
    * Runs the effect and returns an Exit.
@@ -676,19 +676,22 @@ export interface IO<in out R extends Type, out E extends Type, out A extends Typ
    * a typed `InterruptedError`. This suits runners (React hooks, query adapters) that
    * discard a cancelled result rather than handle it.
    */
-  runExit(this: Runnable<R, E, A>, options?: { readonly signal?: AbortSignal }): Promise<ExitType<E, A>>
+  runExit<RR, EE, AA>(
+    this: IO<RR, EE, AA> & Runnable<RR, EE, AA>,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<ExitType<EE, AA>>
 
   /**
    * Runs the effect and returns an Option.
    * Some(value) on success, None on failure.
    */
-  runOption(this: Runnable<R, E, A>): Promise<Option<A>>
+  runOption<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): Promise<Option<AA>>
 
   /**
    * Runs the effect and returns a Try.
    * Success(value) on success, Failure(error) on failure.
    */
-  runTry(this: Runnable<R, E, A>): Promise<ReturnType<typeof Try<A>>>
+  runTry<RR, EE, AA>(this: IO<RR, EE, AA> & Runnable<RR, EE, AA>): Promise<ReturnType<typeof Try<AA>>>
 
   /**
    * Starts the effect and returns a handle that cancels it, with {@link IO.interruptOn}
@@ -704,8 +707,10 @@ export interface IO<in out R extends Type, out E extends Type, out A extends Typ
    * const report = await result
    * ```
    */
-  runCancellable(this: Runnable<R, E, A>): {
-    readonly result: Promise<Either<E | InterruptedError, A>>
+  runCancellable<RR, EE, AA>(
+    this: IO<RR, EE, AA> & Runnable<RR, EE, AA>,
+  ): {
+    readonly result: Promise<Either<EE | InterruptedError, AA>>
     readonly cancel: () => void
   }
 
@@ -1026,36 +1031,38 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
     return unsafeCoerce(buildIO.flatMap(provideFn))
   },
 
-  // Execution. Each run method's `this` is `Runnable<R, E, A>`, which at the prototype's opaque
-  // `R` is the "provide these services" type, so `runnable` reads it back as the IO it is.
+  // Execution. Each run method is generic in its own `this` (`IO<RR, EE, AA> & Runnable<...>`), so
+  // its signature is the same on every IO and a union of IOs can call it. The prototype can't
+  // relate those parameters to its opaque ones, so `runnable` reads `this` back as the IO it is
+  // and each result is coerced to the signature's type.
   async run() {
-    return toEither(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
+    return unsafeCoerce(toEither(await runEffect(_fx(runnable(this)), noServices, undefined, undefined)))
   },
 
   async runOrThrow() {
-    return valueOrThrow(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
+    return unsafeCoerce(valueOrThrow(await runEffect(_fx(runnable(this)), noServices, undefined, undefined)))
   },
 
   runSync() {
-    return toEither(runEffectSync(_fx(runnable(this)), noServices, undefined))
+    return unsafeCoerce(toEither(runEffectSync(_fx(runnable(this)), noServices, undefined)))
   },
 
   runSyncOrThrow() {
-    return valueOrThrow(runEffectSync(_fx(runnable(this)), noServices, undefined))
+    return unsafeCoerce(valueOrThrow(runEffectSync(_fx(runnable(this)), noServices, undefined)))
   },
 
   async runExit(options) {
     const signal = options?.signal
-    if (!signal) return runEffect(_fx(runnable(this)), noServices, undefined, undefined)
+    if (!signal) return unsafeCoerce(await runEffect(_fx(runnable(this)), noServices, undefined, undefined))
     // A failure after the abort is reported as the cancellation, as at an interruptOn
     // boundary; a defect stays a defect.
     const exit = await runEffect(_fx(runnable(this)), noServices, signal, undefined)
-    return signal.aborted && exit.isFailure() ? Exit.interrupted() : exit
+    return unsafeCoerce(signal.aborted && exit.isFailure() ? Exit.interrupted() : exit)
   },
 
   async runOption() {
     const exit = await runEffect(_fx(runnable(this)), noServices, undefined, undefined)
-    return exit.isSuccess() ? Some(exit.value) : None()
+    return unsafeCoerce(exit.isSuccess() ? Some(exit.value) : None())
   },
 
   async runTry() {
@@ -1074,7 +1081,10 @@ const IOProto = define<IO<AnyR, AnyE, AnyA>, IOEffectKey>()("IO", {
 
   runCancellable() {
     const controller = new AbortController()
-    return { result: runnable(this).interruptOn(controller.signal).run(), cancel: () => controller.abort() }
+    return unsafeCoerce({
+      result: runnable(this).interruptOn(controller.signal).run(),
+      cancel: () => controller.abort(),
+    })
   },
 
   // Utilities

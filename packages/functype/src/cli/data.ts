@@ -797,7 +797,7 @@ export const INTERFACES: Record<string, InterfaceData> = {
   Foldable: {
     description: "Extract via pattern matching",
     methods: [
-      ".fold<B>(empty: () => B, f: A => B): B",
+      ".fold<B, C = B>(empty: () => B, f: A => C): B | C",
       ".foldLeft<B>(z: B, op: (B, A) => B): B",
       ".foldRight<B>(z: B, op: (A, B) => B): B",
     ],
@@ -816,7 +816,7 @@ export const INTERFACES: Record<string, InterfaceData> = {
 
   Matchable: {
     description: "Pattern match on type variants",
-    methods: [".match<R>(patterns: Record<Tag, Handler>): R"],
+    methods: [".match(patterns: Record<Tag, Handler>): union of the handlers' results"],
   },
 
   Traversable: {

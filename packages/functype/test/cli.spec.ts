@@ -140,7 +140,7 @@ describe("CLI Formatters", () => {
       const output = formatInterfaces()
       expect(output).toContain(".map<B>(f: A => B)")
       expect(output).toContain(".flatMap<B>(f: A => Monad<B>)")
-      expect(output).toContain(".fold<B>")
+      expect(output).toContain(".fold<B, C = B>")
     })
 
     it("should show inheritance", () => {

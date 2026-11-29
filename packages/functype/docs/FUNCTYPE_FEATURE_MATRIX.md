@@ -216,7 +216,7 @@ Note: `fold` has different semantics per type category:
 - **Sum types** (Option, Either, Try, IO): `fold<B, C = B>(onEmpty: () => B, onValue: (value: A) => C): B | C` — pattern match. The branches may return different types, and the result is their union. A single type argument, `fold<X>(...)`, makes both branches `X`.
 - **Collections** (List, Set, Map, Stack, Tuple, LazyList): `fold<B>(initial: B, fn: (acc: B, a: A) => B): B` — left-reduce accumulator
 
-`foldAsync` (Option, Either, Try) — same shape as `fold` but accepts sync or async handlers and always returns `Promise<B>`. Use when at least one branch performs async work to avoid `T | Promise<T>` unions.
+`foldAsync` (Option, Either, Try) — like `fold`, but with one result type `B` for both branches; it accepts sync or async handlers and always returns `Promise<B>`. Use when at least one branch performs async work to avoid `T | Promise<T>` unions.
 
 ### Matchable
 
