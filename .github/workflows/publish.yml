@@ -17,9 +17,9 @@ name: Publish
 # 1.x fix after 2.0.0. The GitHub release then isn't marked latest, and its notes
 # start from the previous tag on the same major.
 #
-# OIDC trusted publishing for functype, functype-os, functype-log, functype-react
-# (provenance attestations). functype-mcp-server, functype-kysely and functype-hono publish with NPM_TOKEN.
-# Eslint packages publish with NPM_TOKEN.
+# Every package publishes with npm OIDC trusted publishing, with provenance. No
+# npm token is used. A new package's first version is published by hand, since npm
+# can't attach a trusted publisher until the package exists (docs/RELEASE.md).
 
 on:
   push:
@@ -79,9 +79,6 @@ jobs:
 
       - name: Publish to npm
         run: pnpm -r publish --no-git-checks --access public --tag "${{ steps.line.outputs.tag }}"
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Verify every package installs from npm
         run: pnpm verify-published
