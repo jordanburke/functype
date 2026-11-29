@@ -296,7 +296,7 @@ describe("defects are distinguishable from typed failures", () => {
         .interruptOn(controller.signal)
         .runExit()
       expect(ran).toBe(false)
-      expect(exit.isSuccess()).toBe(false)
+      expect(exit.isDie()).toBe(true)
     })
 
     it("types catchDefect as the union of both sides", () => {
