@@ -28,6 +28,14 @@ type Pattern<T> = T | { [K in keyof T]?: Pattern<T[K]> } | ((value: T) => boolea
 type PatternResult<T, R> = R | ((matched: T) => R)
 
 /**
+ * The bound on a case's result type. It holds every value, as `unknown` does, but because it names
+ * the primitive types TypeScript keeps a literal result as a literal: `caseValue("ok", "healthy")`
+ * gives `"healthy"`, not `string`. Arrays and objects are inferred as usual, so `[1, 2]` stays
+ * `number[]`.
+ */
+export type MatchResult = string | number | bigint | boolean | symbol | object | null | undefined | void
+
+/**
  * Untyped Match (before first case is added).
  * The result type R is inferred when the first case method is called.
  * This enables proper type inference without requiring explicit type annotations.
@@ -38,27 +46,27 @@ export type UntypedMatch<T extends Type> = {
   /**
    * Match against a pattern - infers result type R from the result parameter
    */
-  case: <R extends Type>(pattern: Pattern<T>, result: PatternResult<T, R>) => Match<T, R>
+  case: <R extends MatchResult>(pattern: Pattern<T>, result: PatternResult<T, R>) => Match<T, R>
 
   /**
    * Match a specific value - infers result type R from the result parameter
    */
-  caseValue: <R extends Type>(match: T, result: R | (() => R)) => Match<T, R>
+  caseValue: <R extends MatchResult>(match: T, result: R | (() => R)) => Match<T, R>
 
   /**
    * Match multiple values - infers result type R from the result parameter
    */
-  caseValues: <R extends Type>(matches: T[], result: R | (() => R)) => Match<T, R>
+  caseValues: <R extends MatchResult>(matches: T[], result: R | (() => R)) => Match<T, R>
 
   /**
    * Match with a guard function - infers result type R from the result parameter
    */
-  when: <R extends Type>(guard: (value: T) => boolean, result: PatternResult<T, R>) => Match<T, R>
+  when: <R extends MatchResult>(guard: (value: T) => boolean, result: PatternResult<T, R>) => Match<T, R>
 
   /**
    * Match multiple patterns (OR operation) - infers result type R from the result parameter
    */
-  caseAny: <R extends Type>(patterns: Pattern<T>[], result: PatternResult<T, R>) => Match<T, R>
+  caseAny: <R extends MatchResult>(patterns: Pattern<T>[], result: PatternResult<T, R>) => Match<T, R>
 }
 
 /**
@@ -93,37 +101,37 @@ export type Match<T extends Type, R extends Type> = {
    * Match against a pattern (value, nested object, or predicate).
    * The result type R2 is added to the union of possible results.
    */
-  case: <R2 extends Type>(pattern: Pattern<T>, result: PatternResult<T, R2>) => Match<T, R | R2>
+  case: <R2 extends MatchResult>(pattern: Pattern<T>, result: PatternResult<T, R2>) => Match<T, R | R2>
 
   /**
    * Add a case that matches a specific value.
    * The result type R2 is added to the union of possible results.
    */
-  caseValue: <R2 extends Type>(match: T, result: R2 | (() => R2)) => Match<T, R | R2>
+  caseValue: <R2 extends MatchResult>(match: T, result: R2 | (() => R2)) => Match<T, R | R2>
 
   /**
    * Add a case that matches multiple values.
    * The result type R2 is added to the union of possible results.
    */
-  caseValues: <R2 extends Type>(matches: T[], result: R2 | (() => R2)) => Match<T, R | R2>
+  caseValues: <R2 extends MatchResult>(matches: T[], result: R2 | (() => R2)) => Match<T, R | R2>
 
   /**
    * Match with a guard function (alias for readability).
    * The result type R2 is added to the union of possible results.
    */
-  when: <R2 extends Type>(guard: (value: T) => boolean, result: PatternResult<T, R2>) => Match<T, R | R2>
+  when: <R2 extends MatchResult>(guard: (value: T) => boolean, result: PatternResult<T, R2>) => Match<T, R | R2>
 
   /**
    * Match multiple patterns (OR operation).
    * The result type R2 is added to the union of possible results.
    */
-  caseAny: <R2 extends Type>(patterns: Pattern<T>[], result: PatternResult<T, R2>) => Match<T, R | R2>
+  caseAny: <R2 extends MatchResult>(patterns: Pattern<T>[], result: PatternResult<T, R2>) => Match<T, R | R2>
 
   /**
    * Default case - makes match non-exhaustive.
    * The result type R2 is added to the union of possible results.
    */
-  default: <R2 extends Type>(result: PatternResult<T, R2>) => R | R2
+  default: <R2 extends MatchResult>(result: PatternResult<T, R2>) => R | R2
 
   /**
    * Force exhaustive matching (compile-time check for union types)
@@ -194,7 +202,7 @@ const MatchObject = <T extends Type, R extends Type>(state: MatchState<T, R>): M
   // types accumulate at compile time via the Match<T, R | R2> return types
 
   const match: Match<T, R> = {
-    case: <R2 extends Type>(pattern: Pattern<T>, result: PatternResult<T, R2>): Match<T, R | R2> => {
+    case: <R2 extends MatchResult>(pattern: Pattern<T>, result: PatternResult<T, R2>): Match<T, R | R2> => {
       if (state.resolved) return match as unknown as Match<T, R | R2>
 
       if (matchesPattern(state.value, pattern)) {
@@ -212,7 +220,7 @@ const MatchObject = <T extends Type, R extends Type>(state: MatchState<T, R>): M
       } as MatchState<T, R | R2>) as Match<T, R | R2>
     },
 
-    caseValue: <R2 extends Type>(matchValue: T, result: R2 | (() => R2)): Match<T, R | R2> => {
+    caseValue: <R2 extends MatchResult>(matchValue: T, result: R2 | (() => R2)): Match<T, R | R2> => {
       if (state.resolved) return match as unknown as Match<T, R | R2>
       if (state.value === matchValue) {
         const res = typeof result === "function" ? (result as () => R2)() : result
@@ -226,7 +234,7 @@ const MatchObject = <T extends Type, R extends Type>(state: MatchState<T, R>): M
       return match as unknown as Match<T, R | R2>
     },
 
-    caseValues: <R2 extends Type>(matches: T[], result: R2 | (() => R2)): Match<T, R | R2> => {
+    caseValues: <R2 extends MatchResult>(matches: T[], result: R2 | (() => R2)): Match<T, R | R2> => {
       if (state.resolved) return match as unknown as Match<T, R | R2>
       if (matches.includes(state.value)) {
         const res = typeof result === "function" ? (result as () => R2)() : result
@@ -240,11 +248,11 @@ const MatchObject = <T extends Type, R extends Type>(state: MatchState<T, R>): M
       return match as unknown as Match<T, R | R2>
     },
 
-    when: <R2 extends Type>(guard: (value: T) => boolean, result: PatternResult<T, R2>): Match<T, R | R2> => {
+    when: <R2 extends MatchResult>(guard: (value: T) => boolean, result: PatternResult<T, R2>): Match<T, R | R2> => {
       return match.case(guard, result)
     },
 
-    caseAny: <R2 extends Type>(patterns: Pattern<T>[], result: PatternResult<T, R2>): Match<T, R | R2> => {
+    caseAny: <R2 extends MatchResult>(patterns: Pattern<T>[], result: PatternResult<T, R2>): Match<T, R | R2> => {
       if (state.resolved) return match as unknown as Match<T, R | R2>
 
       for (const pattern of patterns) {
@@ -267,7 +275,7 @@ const MatchObject = <T extends Type, R extends Type>(state: MatchState<T, R>): M
       } as MatchState<T, R | R2>) as Match<T, R | R2>
     },
 
-    default: <R2 extends Type>(result: PatternResult<T, R2>): R | R2 => {
+    default: <R2 extends MatchResult>(result: PatternResult<T, R2>): R | R2 => {
       if (state.resolved) return state.result as R | R2
       return getResult(result, state.value)
     },
@@ -310,7 +318,7 @@ const UntypedMatchObject = <T extends Type>(value: T): UntypedMatch<T> => {
   }
 
   return {
-    case: <R extends Type>(pattern: Pattern<T>, result: PatternResult<T, R>): Match<T, R> => {
+    case: <R extends MatchResult>(pattern: Pattern<T>, result: PatternResult<T, R>): Match<T, R> => {
       const newState: MatchState<T, R> = {
         value,
         resolved: false,
@@ -328,7 +336,7 @@ const UntypedMatchObject = <T extends Type>(value: T): UntypedMatch<T> => {
       return MatchObject(newState)
     },
 
-    caseValue: <R extends Type>(matchValue: T, result: R | (() => R)): Match<T, R> => {
+    caseValue: <R extends MatchResult>(matchValue: T, result: R | (() => R)): Match<T, R> => {
       if (value === matchValue) {
         const res = typeof result === "function" ? (result as () => R)() : result
         return MatchObject<T, R>({
@@ -345,7 +353,7 @@ const UntypedMatchObject = <T extends Type>(value: T): UntypedMatch<T> => {
       })
     },
 
-    caseValues: <R extends Type>(matches: T[], result: R | (() => R)): Match<T, R> => {
+    caseValues: <R extends MatchResult>(matches: T[], result: R | (() => R)): Match<T, R> => {
       if (matches.includes(value)) {
         const res = typeof result === "function" ? (result as () => R)() : result
         return MatchObject<T, R>({
@@ -362,7 +370,7 @@ const UntypedMatchObject = <T extends Type>(value: T): UntypedMatch<T> => {
       })
     },
 
-    when: <R extends Type>(guard: (value: T) => boolean, result: PatternResult<T, R>): Match<T, R> => {
+    when: <R extends MatchResult>(guard: (value: T) => boolean, result: PatternResult<T, R>): Match<T, R> => {
       const newState: MatchState<T, R> = {
         value,
         resolved: false,
@@ -380,7 +388,7 @@ const UntypedMatchObject = <T extends Type>(value: T): UntypedMatch<T> => {
       return MatchObject(newState)
     },
 
-    caseAny: <R extends Type>(patterns: Pattern<T>[], result: PatternResult<T, R>): Match<T, R> => {
+    caseAny: <R extends MatchResult>(patterns: Pattern<T>[], result: PatternResult<T, R>): Match<T, R> => {
       for (const pattern of patterns) {
         if (matchesPattern(value, pattern)) {
           return MatchObject<T, R>({
@@ -640,13 +648,12 @@ const MatchStatics = MatchCompanion
  *   .default("Unknown")
  *
  * @example
- * // A string-literal result widens to string, so mark each result `as const`
- * // to match into a literal union
+ * // A literal result keeps its literal type, so a match fits a literal union
  * type Grade = "healthy" | "degraded" | "unknown"
  * const grade: Grade = Match(status)
- *   .caseValue("ok", "healthy" as const)
- *   .caseValue("degraded", () => "degraded" as const)
- *   .default("unknown" as const)
+ *   .caseValue("ok", "healthy")
+ *   .caseValue("degraded", () => "degraded")
+ *   .default("unknown")
  *
  * @example
  * // Using exhaustive() method

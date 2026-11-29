@@ -42,7 +42,7 @@ describe("Match", () => {
         .default(() => 0)
 
       expect(result).toBe(50)
-      expectTypeOf(result).toEqualTypeOf<number>()
+      expectTypeOf(result).toEqualTypeOf<100 | 50 | 0>()
     })
 
     it("should infer result type from when guard", () => {
@@ -60,7 +60,7 @@ describe("Match", () => {
         .default(() => "F")
 
       expect(result).toBe("B")
-      expectTypeOf(result).toEqualTypeOf<string>()
+      expectTypeOf(result).toEqualTypeOf<"A" | "B" | "F">()
     })
 
     it("should infer object result types", () => {
@@ -139,15 +139,15 @@ describe("Match", () => {
     type Grade = "healthy" | "degraded" | "unknown"
     const grade = (status: string): Grade =>
       Match(status)
-        .caseValue("ok", "healthy" as const)
-        .caseValue("degraded", () => "degraded" as const)
-        .default("unknown" as const)
+        .caseValue("ok", "healthy")
+        .caseValue("degraded", () => "degraded")
+        .default("unknown")
 
-    it("as const on each result, value or thunk, keeps the literal union the docs show", () => {
+    it("keeps a literal result, value or thunk, without as const", () => {
       const result = Match("ok" as string)
-        .caseValue("ok", "healthy" as const)
-        .caseValue("degraded", () => "degraded" as const)
-        .default("unknown" as const)
+        .caseValue("ok", "healthy")
+        .caseValue("degraded", () => "degraded")
+        .default("unknown")
 
       expectTypeOf(result).toEqualTypeOf<Grade>()
       expect(grade("ok")).toBe("healthy")
@@ -155,12 +155,72 @@ describe("Match", () => {
       expect(grade("down")).toBe("unknown")
     })
 
-    it("without as const a string-literal result widens to string", () => {
-      const result = Match("ok" as string)
-        .caseValue("ok", "healthy")
-        .default("unknown")
+    it("keeps literals on every case method", () => {
+      const result = Match(3 as number)
+        .case(1, "one")
+        .caseValues([2, 3], "few")
+        .when((n) => n > 100, "huge")
+        .caseAny([4, 5], () => "some")
+        .default(0)
 
-      expectTypeOf(result).toEqualTypeOf<string>()
+      expectTypeOf(result).toEqualTypeOf<"one" | "few" | "huge" | "some" | 0>()
+      expect(result).toBe("few")
+    })
+
+    it("still accepts as const", () => {
+      const result = Match("ok" as string)
+        .caseValue("ok", "healthy" as const)
+        .default("unknown" as const)
+
+      expectTypeOf(result).toEqualTypeOf<"healthy" | "unknown">()
+    })
+
+    it("rejects a result outside a declared union", () => {
+      // @ts-expect-error "helthy" is not a Grade
+      const bad: Grade = Match("ok" as string)
+        .caseValue("ok", "helthy")
+        .default("unknown")
+      expect(bad).toBe("helthy")
+    })
+
+    it("infers arrays and objects as before, not as readonly tuples", () => {
+      const list = Match(1 as number)
+        .caseValue(1, [1, 2])
+        .default(() => [3])
+      expectTypeOf(list).toEqualTypeOf<number[]>()
+      list.push(4)
+
+      const obj = Match(1 as number)
+        .caseValue(1, { status: "ok", count: 1 })
+        .default({ status: "none", count: 0 })
+      expectTypeOf(obj).toEqualTypeOf<{ status: string; count: number }>()
+    })
+
+    it("keeps a non-literal value's type", () => {
+      const label = "ready" as string
+      const result = Match(1 as number)
+        .caseValue(1, label)
+        .default(() => undefined)
+      expectTypeOf(result).toEqualTypeOf<string | undefined>()
+    })
+
+    it("widens to a type argument on the first case", () => {
+      const result = Match(1 as number)
+        .caseValue<number>(1, 100)
+        .caseValue(2, 50)
+        .default(0)
+      expectTypeOf(result).toEqualTypeOf<number>()
+    })
+
+    it("allows a void thunk", () => {
+      const log: number[] = []
+      const result = Match(1 as number)
+        .caseValue(1, () => {
+          log.push(1)
+        })
+        .default(() => {})
+      expectTypeOf(result).toEqualTypeOf<void>()
+      expect(log).toEqual([1])
     })
   })
 

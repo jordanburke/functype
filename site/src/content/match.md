@@ -22,27 +22,19 @@ const result = Match(statusCode)
 
 ### Matching into a string-literal union
 
-A string literal passed as a result widens to `string`, as it does in `let x = "healthy"`. So a match into a union such as `Grade` fails to type-check without help:
-
-```ts ignore
-type Grade = "healthy" | "degraded" | "unknown";
-const reply: string = "ok";
-
-// Type 'string' is not assignable to type 'Grade'.
-const grade: Grade = Match(reply).caseValue("ok", "healthy").default("unknown");
-```
-
-Mark each result `as const`, in a value or a thunk, and the result type is the union of the literals:
+A literal result keeps its literal type, in a value or a thunk, so the result type is the union of the literals. A match into a union such as `Grade` needs no `as const`, and a result outside the union fails to compile:
 
 ```typescript
 type Grade = "healthy" | "degraded" | "unknown";
 const reply: string = "ok";
 
 const grade: Grade = Match(reply)
-  .caseValue("ok", "healthy" as const)
-  .caseValue("degraded", () => "degraded" as const)
-  .default("unknown" as const);
+  .caseValue("ok", "healthy")
+  .caseValue("degraded", () => "degraded")
+  .default("unknown");
 ```
+
+Arrays and objects are inferred as usual: `[1, 2]` is `number[]`, and `{ status: "ok" }` is `{ status: string }`.
 
 ### Pattern Matching on Types
 
