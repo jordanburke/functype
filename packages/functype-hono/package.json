@@ -41,7 +41,7 @@
     "hono": ">=4.7.0"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "eslint-config-prettier": "^10.1.9",
     "functype": "workspace:^",
     "hono": "4.13.23",

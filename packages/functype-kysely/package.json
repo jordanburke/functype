@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "eslint-config-prettier": "^10.1.9",
     "functype": "workspace:^",
     "kysely": "0.29.9",
