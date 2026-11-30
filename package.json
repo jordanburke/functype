@@ -37,10 +37,10 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.1.0",
-    "@vitest/ui": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/ui": "^5.1.2",
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

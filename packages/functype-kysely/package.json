@@ -49,7 +49,7 @@
     "kysely-pglite-dialect": "1.4.0",
     "ts-builds": "^5.0.0",
     "tsdown": "^0.23.7",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "type": "module",
   "main": "./dist/index.js",
