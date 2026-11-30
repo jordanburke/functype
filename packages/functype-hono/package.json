@@ -44,7 +44,7 @@
     "@types/node": "^24.19.2",
     "eslint-config-prettier": "^10.1.8",
     "functype": "workspace:^",
-    "hono": "4.13.19",
+    "hono": "4.13.23",
     "ts-builds": "^5.0.0",
     "tsdown": "^0.23.7",
     "vitest": "^5.1.1"
