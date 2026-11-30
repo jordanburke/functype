@@ -3,6 +3,7 @@ import { type Doable, type DoResult } from "@/do/protocol"
 import type { Functype } from "@/functype"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import { showValue } from "@/internal/stringify"
 import type { Reshapeable } from "@/reshapeable"
 import { createSerializer, expectMarker, type ParsedEnvelope } from "@/serialization"
@@ -118,7 +119,7 @@ export interface OptionBase<out T extends Type>
    * @param onSome - Function to apply if the Option has a value
    * @returns The result of applying the appropriate function
    */
-  fold<U, V = U>(onNone: () => U | NoInfer<V>, onSome: (value: T) => V | NoInfer<U>): U | V
+  fold<U, V = U>(onNone: () => U | Sibling<V>, onSome: (value: T) => V | Sibling<U>): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise.
@@ -198,7 +199,7 @@ export interface OptionBase<out T extends Type>
    * @param patterns - Object with handler functions for Some and None variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Some: (value: T) => R | NoInfer<S>; None: () => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Some: (value: T) => R | Sibling<S>; None: () => S | Sibling<R> }): R | S
 }
 
 /** An Option holding a value. Discriminated by `_tag: "Some"`. */

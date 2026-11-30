@@ -5,6 +5,7 @@ import type { FunctypeSum } from "@/functype"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type ConcurrencyOptions, traverseWithConcurrency } from "@/internal/concurrency"
 import { type A, type B, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import { showValue } from "@/internal/stringify"
 import { List } from "@/list/List"
 import type { Option } from "@/option/Option"
@@ -106,8 +107,8 @@ export interface EitherBase<out L extends Type, out R extends Type>
   filterOrElse<L2 extends Type>(predicate: (value: R) => boolean, onUnsatisfied: (value: R) => L2): Either<L | L2, R>
   bimap<L2 extends Type, R2 extends Type>(fl: (value: L) => L2, fr: (value: R) => R2): Either<L2, R2>
   fold<T extends Type, U extends Type = T>(
-    onLeft: (value: L) => T | NoInfer<U>,
-    onRight: (value: R) => U | NoInfer<T>,
+    onLeft: (value: L) => T | Sibling<U>,
+    onRight: (value: R) => U | Sibling<T>,
   ): T | U
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
@@ -127,7 +128,7 @@ export interface EitherBase<out L extends Type, out R extends Type>
   /**
    * Pattern matches over the Either, applying a handler function based on the variant
    */
-  match<T, U = T>(patterns: { Left: (value: L) => T | NoInfer<U>; Right: (value: R) => U | NoInfer<T> }): T | U
+  match<T, U = T>(patterns: { Left: (value: L) => T | Sibling<U>; Right: (value: R) => U | Sibling<T> }): T | U
   /**
    * Returns the value and tag for inspection
    */

@@ -5,6 +5,7 @@ import type { FunctypeValue } from "@/functype"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, define, type Mutable } from "@/internal/define"
 import { freezeInDevelopment } from "@/internal/freeze"
+import type { Sibling } from "@/internal/sibling"
 import { safeStringify } from "@/internal/stringify"
 import { Option } from "@/option"
 import type { Reshapeable } from "@/reshapeable"
@@ -167,7 +168,7 @@ export interface Obj<T extends Record<string, Type>>
    * @param onValue - Handler for non-empty Obj
    * @returns The result of the matching handler
    */
-  fold<U extends Type, V extends Type = U>(onEmpty: () => U | NoInfer<V>, onValue: (value: T) => V | NoInfer<U>): U | V
+  fold<U extends Type, V extends Type = U>(onEmpty: () => U | Sibling<V>, onValue: (value: T) => V | Sibling<U>): U | V
 
   /**
    * Returns a string representation of this Obj

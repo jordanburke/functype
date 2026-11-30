@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **Fixed: `fold` and `match` accept an async handler again when returned from an async function** (#681). Since 2.4.0, `async (): Promise<void> => t.fold(async (e) => Promise.reject(e), (n) => Promise.resolve())` failed with "Type 'void | NoInfer<void | PromiseLike<void>>' is not assignable to type 'void'", on every `fold` and `match`. A TypeScript bug causes it: `NoInfer` wrapping a value-or-promise union doesn't check like the union (TypeScript #65742). `fold` and `match` now block inference with an indexed-access type instead, so the handler compiles without a type argument, and the sibling typing and declared-target behavior from 2.4.0 are unchanged. The 2.4.0 note that `fold` needs TypeScript 5.4 for `NoInfer` no longer applies.
+
 ## 2.5.0 - 2026-11-29
 
 - **A defect passes the typed error operators unchanged** (#659). `mapError`, `recover`, `recoverWith`, `fold`, `match`, and `catchTag`, `catchAll`, `tapError` and `retry` on top of them, now see only a `Failure`. Before, a `Die` reached them as if it were an `E`: `IO.die(e).mapError(toAppError)` gave a typed `Failure`, so a wrapper such as `Db.transaction(program).mapError(toAppError)` turned every crash inside `program` into an ordinary failure, and code that treats a `Die` as a crash (log it, answer 500) never saw it. This matches Effect.

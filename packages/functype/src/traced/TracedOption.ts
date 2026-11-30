@@ -1,4 +1,5 @@
 import { type A as Hole, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import type { Option } from "@/option/Option"
 
 import type { TraceOp } from "./TraceEvent.js"
@@ -44,7 +45,7 @@ export type TracedOption<A> = {
   map<B>(f: (a: A) => B, label?: string): TracedOption<B>
   flatMap<B>(f: (a: A) => Option<B>, label?: string): TracedOption<B>
   filter(predicate: (a: A) => boolean, label?: string): TracedOption<A>
-  fold<B, C = B>(onNone: () => B | NoInfer<C>, onSome: (a: A) => C | NoInfer<B>, label?: string): B | C
+  fold<B, C = B>(onNone: () => B | Sibling<C>, onSome: (a: A) => C | Sibling<B>, label?: string): B | C
   getOrElse<B = never>(defaultValue: () => A | B, label?: string): A | B
   unwrap(): Option<A>
 }
