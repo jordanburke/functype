@@ -542,8 +542,8 @@ importers:
         specifier: workspace:*
         version: link:../functype
       somamcp:
-        specifier: ^2.11.0
-        version: 2.11.0
+        specifier: ^2.11.1
+        version: 2.11.1
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -3665,8 +3665,8 @@ packages:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
 
-  somamcp@2.11.0:
-    resolution: {integrity: sha512-6zNHf7LMw3ba0Qzo+2AcBsrT+zq936aO88jhqEhmLAT+vDNmpN0hJUFqBuzxmsPI+2vV2sj36IHDn5OcjcEQEw==}
+  somamcp@2.11.1:
+    resolution: {integrity: sha512-Hg57zCTa1Y/0N2Lo+FtwpcB/SQzd/n7M3X60LdnYiOwZIg45GolxYvBPBFB1IfD2+/2Un/wzhqmRjB7Flfm58A==}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
     peerDependenciesMeta:
@@ -7295,7 +7295,7 @@ snapshots:
 
   smol-toml@1.9.1: {}
 
-  somamcp@2.11.0:
+  somamcp@2.11.1:
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       '@modelcontextprotocol/client': 2.4.0
