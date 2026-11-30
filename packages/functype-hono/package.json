@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "functype": "workspace:^",
     "hono": "4.13.19",
     "ts-builds": "^5.0.0",
