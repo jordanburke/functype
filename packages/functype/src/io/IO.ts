@@ -3,6 +3,7 @@ import type { Either } from "@/either/Either"
 import { Left, Right } from "@/either/Either"
 import { type Concurrency, type ConcurrencyOptions, workerCount } from "@/internal/concurrency"
 import { type A as AnyR, type B as AnyE, type C as AnyA, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import { anySignal } from "@/internal/signal"
 import { safeStringify } from "@/internal/stringify"
 import type { Option } from "@/option/Option"
@@ -449,16 +450,16 @@ export interface IO<out R extends Type, out E extends Type, out A extends Type> 
    * @returns New IO with handled result
    */
   fold<B extends Type, C extends Type = B>(
-    onFailure: (e: E) => B | NoInfer<C>,
-    onSuccess: (a: A) => C | NoInfer<B>,
+    onFailure: (e: E) => B | Sibling<C>,
+    onSuccess: (a: A) => C | Sibling<B>,
   ): IO<R, never, B | C>
 
   /**
    * Pattern matches with object pattern syntax.
    */
   match<B extends Type, C extends Type = B>(patterns: {
-    failure: (e: E) => B | NoInfer<C>
-    success: (a: A) => C | NoInfer<B>
+    failure: (e: E) => B | Sibling<C>
+    success: (a: A) => C | Sibling<B>
   }): IO<R, never, B | C>
 
   /**

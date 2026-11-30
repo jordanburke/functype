@@ -6,6 +6,7 @@ import type { Extractable } from "@/extractable"
 import type { FunctypeSum } from "@/functype"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import { showValue } from "@/internal/stringify"
 import { List } from "@/list"
 import { Option, Some } from "@/option"
@@ -95,8 +96,8 @@ export interface TryBase<out T>
    * @returns The result of applying the appropriate function
    */
   fold<U extends Type, V extends Type = U>(
-    onFailure: (error: Error) => U | NoInfer<V>,
-    onSuccess: (value: T) => V | NoInfer<U>,
+    onFailure: (error: Error) => U | Sibling<V>,
+    onSuccess: (value: T) => V | Sibling<U>,
   ): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
@@ -112,7 +113,7 @@ export interface TryBase<out T>
    * @param patterns - Object with handler functions for Success and Failure variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Success: (value: T) => R | NoInfer<S>; Failure: (error: Error) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Success: (value: T) => R | Sibling<S>; Failure: (error: Error) => S | Sibling<R> }): R | S
   /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is `Try<T | U>`, matching

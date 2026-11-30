@@ -7,7 +7,7 @@ import { TracedOption } from "@/traced"
 /**
  * `fold` and `match` on a sum type take branches of different types (#653). The result is the
  * union of the branch types, as in Effect's `Option.match`. Each branch's return is also checked
- * against the other branches' types without inferring from them (`NoInfer`), so a branch such as
+ * against the other branches' types without inferring from them (`Sibling`, not `NoInfer`; see #681), so a branch such as
  * `(v) => Right(v)` picks up its `Left` type from a sibling `Left<string, number>(...)`. It is one
  * signature, not an overload pair, because TypeScript can't call an overloaded method on a union
  * receiver.
@@ -427,5 +427,80 @@ describe("fold with branches that need different services", () => {
       () => query,
     )
     expect(declared).toBeDefined()
+  })
+})
+
+// #681: a handler that is async and returns a generic call, in a fold returned from an async function.
+// The async function expects `void | PromiseLike<void>`, a value-or-promise union, which `NoInfer`
+// didn't check like the union itself (TypeScript #65742).
+describe("async handlers returned from an async function", () => {
+  const rejected = new Error("rejected")
+  const make = <X>(): Promise<X> => Promise.resolve(undefined as X)
+
+  it("compiles the reported Try.fold shape, and runs it", async () => {
+    const run = async (t: Try<number>): Promise<void> =>
+      t.fold(
+        async (error) => {
+          if (error instanceof Error) return Promise.reject(error)
+          await Promise.resolve()
+        },
+        (n) => (n > 0 ? Promise.resolve() : Promise.reject(rejected)),
+      )
+    await expect(run(Try(() => 1))).resolves.toBeUndefined()
+    await expect(run(Try(() => -1))).rejects.toBe(rejected)
+    await expect(
+      run(
+        Try((): number => {
+          throw rejected
+        }),
+      ),
+    ).rejects.toBe(rejected)
+  })
+
+  it("compiles the async handler in either position, on fold and on match in both key orders", async () => {
+    const second = async (opt: Option<number>): Promise<void> =>
+      opt.fold(
+        () => Promise.resolve(),
+        async () => Promise.reject(rejected),
+      )
+    const either = async (e: Either<string, number>): Promise<void> =>
+      e.fold(
+        async () => Promise.reject(rejected),
+        () => Promise.resolve(),
+      )
+    const matchNoneFirst = async (opt: Option<number>): Promise<void> =>
+      opt.match({ None: async () => Promise.reject(rejected), Some: () => Promise.resolve() })
+    const matchSomeFirst = async (opt: Option<number>): Promise<void> =>
+      opt.match({ Some: () => Promise.resolve(), None: async () => Promise.reject(rejected) })
+    const tryMatch = async (t: Try<number>): Promise<void> =>
+      t.match({ Failure: async (e) => Promise.reject(e), Success: () => Promise.resolve() })
+
+    await expect(second(Option(1))).rejects.toBe(rejected)
+    await expect(either(Left("x"))).rejects.toBe(rejected)
+    await expect(matchNoneFirst(None())).rejects.toBe(rejected)
+    await expect(matchSomeFirst(Some(1))).resolves.toBeUndefined()
+    await expect(tryMatch(Try(() => 1))).resolves.toBeUndefined()
+  })
+
+  it("compiles any generic call in the async handler, not only Promise.reject", async () => {
+    const run = async (opt: Option<number>): Promise<void> =>
+      opt.fold(
+        async () => make(),
+        () => Promise.resolve(),
+      )
+    await expect(run(None())).resolves.toBeUndefined()
+  })
+
+  it("keeps sibling typing and declared targets", () => {
+    const fromNone = o.fold(
+      () => Left<string, number>("x"),
+      (v) => Right(v),
+    )
+    expect(fromNone.mapLeft((l) => l.length).isRight()).toBe(true)
+    const declared: Either<string, number> = o.fold(
+      () => Left("x"),
+      (v) => Right(v),
+    )
+    expect(declared.isRight()).toBe(true)
   })
 })

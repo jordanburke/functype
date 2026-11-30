@@ -6,6 +6,7 @@ import { base64ToUtf8 } from "@/internal/base64"
 import { type ConcurrencyOptions, traverseWithConcurrency } from "@/internal/concurrency"
 import { type A, define, type Mutable } from "@/internal/define"
 import { freezeInDevelopment } from "@/internal/freeze"
+import type { Sibling } from "@/internal/sibling"
 import { safeStringify } from "@/internal/stringify"
 import { None, Option } from "@/option/Option"
 import type { Reshapeable } from "@/reshapeable"
@@ -115,7 +116,7 @@ export interface List<out A> extends FunctypeCollection<A, "List">, Doable<A>, R
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S
 }
 
 /**

@@ -2,6 +2,7 @@ import { Companion } from "@/companion/Companion"
 import type { Either } from "@/either/Either"
 import { Left, Right } from "@/either/Either"
 import { type A as AnyA, type B as AnyE, define, type Mutable } from "@/internal/define"
+import type { Sibling } from "@/internal/sibling"
 import { safeStringify } from "@/internal/stringify"
 import type { Option } from "@/option/Option"
 import { None, Some } from "@/option/Option"
@@ -74,10 +75,10 @@ export interface ExitBase<E extends Type, A extends Type> {
    * when the distinction matters; note the value it receives is `unknown`, not `E`.
    */
   fold<T, U = T, V = T, W = T>(
-    onFailure: (e: E) => T | NoInfer<U | V | W>,
-    onSuccess: (a: A) => U | NoInfer<T | V | W>,
-    onInterrupted?: (fiberId: string) => V | NoInfer<T | U | W>,
-    onDie?: (defect: unknown) => W | NoInfer<T | U | V>,
+    onFailure: (e: E) => T | Sibling<U | V | W>,
+    onSuccess: (a: A) => U | Sibling<T | V | W>,
+    onInterrupted?: (fiberId: string) => V | Sibling<T | U | W>,
+    onDie?: (defect: unknown) => W | Sibling<T | U | V>,
   ): T | U | V | W
 
   /**
@@ -87,10 +88,10 @@ export interface ExitBase<E extends Type, A extends Type> {
    * falls back to `Failure` when absent.
    */
   match<T, U = T, V = T, W = T>(patterns: {
-    Success: (value: A) => T | NoInfer<U | V | W>
-    Failure: (error: E) => U | NoInfer<T | V | W>
-    Interrupted: (fiberId: string) => V | NoInfer<T | U | W>
-    Die?: (defect: unknown) => W | NoInfer<T | U | V>
+    Success: (value: A) => T | Sibling<U | V | W>
+    Failure: (error: E) => U | Sibling<T | V | W>
+    Interrupted: (fiberId: string) => V | Sibling<T | U | W>
+    Die?: (defect: unknown) => W | Sibling<T | U | V>
   }): T | U | V | W
 
   /**

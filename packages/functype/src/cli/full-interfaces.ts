@@ -102,7 +102,7 @@ export interface OptionBase<out T extends Type>
    * @param onSome - Function to apply if the Option has a value
    * @returns The result of applying the appropriate function
    */
-  fold<U, V = U>(onNone: () => U | NoInfer<V>, onSome: (value: T) => V | NoInfer<U>): U | V
+  fold<U, V = U>(onNone: () => U | Sibling<V>, onSome: (value: T) => V | Sibling<U>): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
    * always returns a Promise.
@@ -182,7 +182,7 @@ export interface OptionBase<out T extends Type>
    * @param patterns - Object with handler functions for Some and None variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Some: (value: T) => R | NoInfer<S>; None: () => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Some: (value: T) => R | Sibling<S>; None: () => S | Sibling<R> }): R | S
 }
 
 export interface SomeOf<out T extends Type> extends OptionBase<T> {
@@ -277,8 +277,8 @@ export interface EitherBase<out L extends Type, out R extends Type>
   filterOrElse<L2 extends Type>(predicate: (value: R) => boolean, onUnsatisfied: (value: R) => L2): Either<L | L2, R>
   bimap<L2 extends Type, R2 extends Type>(fl: (value: L) => L2, fr: (value: R) => R2): Either<L2, R2>
   fold<T extends Type, U extends Type = T>(
-    onLeft: (value: L) => T | NoInfer<U>,
-    onRight: (value: R) => U | NoInfer<T>,
+    onLeft: (value: L) => T | Sibling<U>,
+    onRight: (value: R) => U | Sibling<T>,
   ): T | U
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
@@ -298,7 +298,7 @@ export interface EitherBase<out L extends Type, out R extends Type>
   /**
    * Pattern matches over the Either, applying a handler function based on the variant
    */
-  match<T, U = T>(patterns: { Left: (value: L) => T | NoInfer<U>; Right: (value: R) => U | NoInfer<T> }): T | U
+  match<T, U = T>(patterns: { Left: (value: L) => T | Sibling<U>; Right: (value: R) => U | Sibling<T> }): T | U
   /**
    * Returns the value and tag for inspection
    */
@@ -388,8 +388,8 @@ export interface TryBase<out T>
    * @returns The result of applying the appropriate function
    */
   fold<U extends Type, V extends Type = U>(
-    onFailure: (error: Error) => U | NoInfer<V>,
-    onSuccess: (value: T) => V | NoInfer<U>,
+    onFailure: (error: Error) => U | Sibling<V>,
+    onSuccess: (value: T) => V | Sibling<U>,
   ): U | V
   /**
    * Async variant of fold. Accepts sync or async handlers on either branch and
@@ -405,7 +405,7 @@ export interface TryBase<out T>
    * @param patterns - Object with handler functions for Success and Failure variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Success: (value: T) => R | NoInfer<S>; Failure: (error: Error) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Success: (value: T) => R | Sibling<S>; Failure: (error: Error) => S | Sibling<R> }): R | S
   /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is \`Try<T | U>\`, matching
@@ -531,7 +531,7 @@ export interface FailureOf<out T> extends TryBase<T> {
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S
 }`,
 
   Set: `export interface Set<out A> extends FunctypeCollection<A, "Set">, Collection<A> {
@@ -648,8 +648,8 @@ export interface FailureOf<out T> extends TryBase<T> {
    * @returns The result of applying the matching handler function
    */
   match<R, S = R>(patterns: {
-    Empty: () => R | NoInfer<S>
-    NonEmpty: (entries: Array<Tuple<[K, V]>>) => S | NoInfer<R>
+    Empty: () => R | Sibling<S>
+    NonEmpty: (entries: Array<Tuple<[K, V]>>) => S | Sibling<R>
   }): R | S
   toValue(): { _tag: "Map"; value: [K, V][] }
 }`,
@@ -927,10 +927,10 @@ export interface ExitBase<E extends Type, A extends Type> {
    * when the distinction matters; note the value it receives is \`unknown\`, not \`E\`.
    */
   fold<T, U = T, V = T, W = T>(
-    onFailure: (e: E) => T | NoInfer<U | V | W>,
-    onSuccess: (a: A) => U | NoInfer<T | V | W>,
-    onInterrupted?: (fiberId: string) => V | NoInfer<T | U | W>,
-    onDie?: (defect: unknown) => W | NoInfer<T | U | V>,
+    onFailure: (e: E) => T | Sibling<U | V | W>,
+    onSuccess: (a: A) => U | Sibling<T | V | W>,
+    onInterrupted?: (fiberId: string) => V | Sibling<T | U | W>,
+    onDie?: (defect: unknown) => W | Sibling<T | U | V>,
   ): T | U | V | W
 
   /**
@@ -940,10 +940,10 @@ export interface ExitBase<E extends Type, A extends Type> {
    * falls back to \`Failure\` when absent.
    */
   match<T, U = T, V = T, W = T>(patterns: {
-    Success: (value: A) => T | NoInfer<U | V | W>
-    Failure: (error: E) => U | NoInfer<T | V | W>
-    Interrupted: (fiberId: string) => V | NoInfer<T | U | W>
-    Die?: (defect: unknown) => W | NoInfer<T | U | V>
+    Success: (value: A) => T | Sibling<U | V | W>
+    Failure: (error: E) => U | Sibling<T | V | W>
+    Interrupted: (fiberId: string) => V | Sibling<T | U | W>
+    Die?: (defect: unknown) => W | Sibling<T | U | V>
   }): T | U | V | W
 
   /**
@@ -1107,7 +1107,7 @@ export interface InterruptedExitOf<E extends Type, A extends Type> extends ExitB
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S
 } & Traversable<A> &`,
 
   HttpError: `export type HttpError = NetworkError | HttpStatusError | DecodeError`,

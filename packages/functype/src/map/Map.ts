@@ -4,6 +4,7 @@ import { Companion, type Foldable } from "@/index"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, type B, define, type Mutable } from "@/internal/define"
 import { freezeInDevelopment } from "@/internal/freeze"
+import type { Sibling } from "@/internal/sibling"
 import { List } from "@/list/List"
 import { Option } from "@/option/Option"
 import type { Pipe } from "@/pipe"
@@ -68,8 +69,8 @@ export interface Map<K, out V>
    * @returns The result of applying the matching handler function
    */
   match<R, S = R>(patterns: {
-    Empty: () => R | NoInfer<S>
-    NonEmpty: (entries: Array<Tuple<[K, V]>>) => S | NoInfer<R>
+    Empty: () => R | Sibling<S>
+    NonEmpty: (entries: Array<Tuple<[K, V]>>) => S | Sibling<R>
   }): R | S
   toValue(): { _tag: "Map"; value: [K, V][] }
 }

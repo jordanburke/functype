@@ -3,6 +3,7 @@ import type { Foldable } from "@/foldable/Foldable"
 import { base64ToUtf8 } from "@/internal/base64"
 import { type A, define, type Mutable } from "@/internal/define"
 import { freezeInDevelopment } from "@/internal/freeze"
+import type { Sibling } from "@/internal/sibling"
 import { List } from "@/list/List"
 import type { Matchable } from "@/matchable"
 import { Option } from "@/option/Option"
@@ -99,7 +100,7 @@ export type Stack<A extends Type> = {
    * @param patterns - Object with handler functions for Empty and NonEmpty variants
    * @returns The result of applying the matching handler function
    */
-  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S
+  match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S
 } & Traversable<A> &
   Valuable<"Stack", A[]> &
   Serializable<A> &
@@ -205,7 +206,7 @@ const StackProto = define<StackOf<A>, "_tag" | "value">()("Stack", {
     return (op: (a: A, b: B) => B): B => this.value.reduceRight((acc, value) => op(value, acc), z)
   },
 
-  match<R, S = R>(patterns: { Empty: () => R | NoInfer<S>; NonEmpty: (values: A[]) => S | NoInfer<R> }): R | S {
+  match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S {
     return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty([...this.value])
   },
 
