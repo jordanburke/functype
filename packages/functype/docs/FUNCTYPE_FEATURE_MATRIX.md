@@ -220,7 +220,7 @@ Note: `fold` has different semantics per type category:
 
 ### Matchable
 
-- `match<R>(patterns: Record<Tags, (value: A) => R>): R`. On Option, Either, Try, Exit, IO, List, Map and Stack, the handlers may return different types, and the result is their union, as for `fold`. Unlike in `fold`, key order doesn't pass a handler's type to its siblings: in `ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right(v) })`, the `Right` gets an `unknown` left. Annotate both handlers, or pass `match<Either<string, number>>(...)`. Typing the annotated handler's parameter (`Left: (e: Error) => …`) also works when the other handler takes a parameter.
+- `match<R>(patterns: Record<Tags, (value: A) => R>): R`. On Option, Either, Try, Exit, IO, List, Map and Stack, the handlers may return different types, and the result is their union, as for `fold`. Unlike in `fold`, key order doesn't pass a handler's type to its siblings: in `ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right(v) })`, the `Right` gets an `unknown` left. Annotate both handlers, or pass `match<Either<string, number>>(...)`. Typing the annotated handler's parameter (`Left: (e: Error) => …`) also works when the other handler takes an untyped parameter.
 
 ### Serializable
 
