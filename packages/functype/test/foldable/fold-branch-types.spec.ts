@@ -530,6 +530,15 @@ describe("sibling typing in match", () => {
     expect(later.every((x) => x.isRight())).toBe(true)
   })
 
+  it("on Option, annotating the no-parameter None passes the type, in either key order", () => {
+    const opt: Option<number> = Option(1)
+    const noneFirst = opt.match({ None: () => Left<string, number>("none"), Some: (v) => Right(v) })
+    const noneLast = opt.match({ Some: (v) => Right(v), None: () => Left<string, number>("none") })
+    const typed = opt.match<Either<string, number>>({ Some: (v) => Right(v), None: () => Left("none") })
+    const later: Either<string, number>[] = [noneFirst, noneLast, typed]
+    expect(later.every((x) => x.isRight())).toBe(true)
+  })
+
   it("keeps fold's rule: an annotated first handler passes its type", () => {
     const folded = ei.fold(
       (e) => Left<string, number>(e.message),

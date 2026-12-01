@@ -297,10 +297,9 @@ export interface EitherBase<out L extends Type, out R extends Type>
   pipe<U extends Type>(f: (value: L | R) => U): U
   /**
    * Pattern matches over the Either, applying a handler function based on the variant. The
-   * handlers may return different types; the result is their union. A handler passes its type to
-   * the other only when it takes no parameter or types its parameter, whatever the key order, so
-   * write \`Left: (e: L) => Left<string, number>(...)\`, annotate both handlers, or pass a type
-   * argument.
+   * handlers may return different types; the result is their union. Unlike in \`fold\`, key order
+   * doesn't pass one handler's type to the other: annotate both handlers, pass a type argument, or
+   * type the annotated handler's parameter, as in \`Left: (e: L) => Left<string, number>(...)\`.
    */
   match<T, U = T>(patterns: { Left: (value: L) => T | Sibling<U>; Right: (value: R) => U | Sibling<T> }): T | U
   /**
