@@ -504,3 +504,47 @@ describe("async handlers returned from an async function", () => {
     expect(declared.isRight()).toBe(true)
   })
 })
+
+// In `match`, a handler passes its type to its siblings only when it takes no parameter or types its
+// parameter. Key order doesn't help, unlike handler order in `fold`.
+describe("sibling typing in match", () => {
+  const ei: Either<Error, number> = Either.right(1)
+
+  it("doesn't pass the type from a handler with an untyped parameter", () => {
+    const stored = ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right(v) })
+    // @ts-expect-error Right(v) took an unknown left, so the stored result is wider than Either<string, number>
+    const later: Either<string, number> = stored
+    expect(later.isRight()).toBe(true)
+  })
+
+  it("passes it when the annotated handler types its parameter", () => {
+    const matched = ei.match({ Left: (e: Error) => Left<string, number>(e.message), Right: (v) => Right(v) })
+    const later: Either<string, number> = matched
+    expect(later.isRight()).toBe(true)
+  })
+
+  it("passes it with both handlers annotated, or a type argument", () => {
+    const both = ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right<string, number>(v) })
+    const typed = ei.match<Either<string, number>>({ Left: (e) => Left(e.message), Right: (v) => Right(v) })
+    const later: Either<string, number>[] = [both, typed]
+    expect(later.every((x) => x.isRight())).toBe(true)
+  })
+
+  it("on Option, annotating the no-parameter None passes the type, in either key order", () => {
+    const opt: Option<number> = Option(1)
+    const noneFirst = opt.match({ None: () => Left<string, number>("none"), Some: (v) => Right(v) })
+    const noneLast = opt.match({ Some: (v) => Right(v), None: () => Left<string, number>("none") })
+    const typed = opt.match<Either<string, number>>({ Some: (v) => Right(v), None: () => Left("none") })
+    const later: Either<string, number>[] = [noneFirst, noneLast, typed]
+    expect(later.every((x) => x.isRight())).toBe(true)
+  })
+
+  it("keeps fold's rule: an annotated first handler passes its type", () => {
+    const folded = ei.fold(
+      (e) => Left<string, number>(e.message),
+      (v) => Right(v),
+    )
+    const later: Either<string, number> = folded
+    expect(later.isRight()).toBe(true)
+  })
+})

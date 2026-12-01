@@ -307,7 +307,7 @@ When implementing interfaces, refer to this checklist:
 
 **Foldable:**
 
-- [ ] `fold<B, C = B>(onEmpty: () => B | Sibling<C>, onValue: (value: A) => C | Sibling<B>): B | C`. One signature, not overloads: TypeScript can't call an overloaded method on a union receiver. `Sibling` (from `@/internal/sibling`) lets a branch take its type from a sibling checked before it, so `(v) => Right(v)` keeps a `Left<string, number>(...)` sibling's left type. Use it, not `NoInfer`: `NoInfer` breaks async handlers in a `fold` returned from an async function (#681).
+- [ ] `fold<B, C = B>(onEmpty: () => B | Sibling<C>, onValue: (value: A) => C | Sibling<B>): B | C`. One signature, not overloads: TypeScript can't call an overloaded method on a union receiver. `Sibling` (from `@/internal/sibling`) lets a branch take its type from a sibling, so `(v) => Right(v)` keeps a `Left<string, number>(...)` sibling's left type. In `fold`, annotating the first handler is enough. In `match`, key order doesn't help: annotate both handlers or pass a type argument. Use it, not `NoInfer`: `NoInfer` breaks async handlers in a `fold` returned from an async function (#681).
 - [ ] `foldLeft<B>(z: B): (op: (b: B, a: A) => B) => B`
 - [ ] `foldRight<B>(z: B): (op: (a: A, b: B) => B) => B`
 

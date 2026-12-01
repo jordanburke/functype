@@ -1,10 +1,10 @@
 {
   "functype": {
-    "version": "2.2.4",
-    "sha256": "baa8c8dfd9838912891d8b2268e4f73a3e3848317c4fcb34b43d6a6c080e8a41"
+    "version": "2.2.5",
+    "sha256": "1abb2bfa3bb9349f62c8682c4f9e3bcc8cdbecdcf465b4d64420b78239c66f98"
   },
   "functype-developer": {
-    "version": "1.0.11",
-    "sha256": "b38d4cb00398c7cb866d0521ec23347022dec441e4b668af9c5d5b704e881f60"
+    "version": "1.0.12",
+    "sha256": "80915dd4c3efc6f41bf04d3edcd733276274acdc07ccdca41bb1c8e4c85c91bc"
   }
 }

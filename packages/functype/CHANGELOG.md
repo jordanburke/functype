@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **Docs: the 2.4.0 rule for sibling typing holds for `fold`, not `match`.** The 2.4.0 entry says a branch takes its type from a sibling "when the sibling is checked first: a handler with no parameter, or the first handler". In `fold`, annotating the first handler is enough. In `match`, key order doesn't help: `ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right(v) })` gives `Right(v)` an `unknown` left. Annotate both handlers, or pass `match<Either<string, number>>(...)`. Typing the annotated handler's parameter (`Left: (e: Error) => …`) also works when the other handler takes an untyped parameter; on Option, List, Map and Stack, where `None` or `Empty` takes none, annotate that handler instead. The behavior hasn't changed; `Either.match`'s JSDoc, the feature matrix and the developer skill now say this.
+
 ## 2.5.1 - 2026-11-30
 
 - **Fixed: `fold` and `match` accept an async handler again when returned from an async function** (#681). Since 2.4.0, `async (): Promise<void> => t.fold(async (e) => Promise.reject(e), (n) => Promise.resolve())` failed with "Type 'void | NoInfer<void | PromiseLike<void>>' is not assignable to type 'void'", on every `fold` and `match`. A TypeScript bug causes it: `NoInfer` wrapping a value-or-promise union doesn't check like the union (TypeScript #65742). `fold` and `match` now block inference with an indexed-access type instead, so the handler compiles without a type argument, and the sibling typing and declared-target behavior from 2.4.0 are unchanged. The 2.4.0 note that `fold` needs TypeScript 5.4 for `NoInfer` no longer applies.
