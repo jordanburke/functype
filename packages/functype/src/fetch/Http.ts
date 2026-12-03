@@ -150,7 +150,26 @@ const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
   return out
 }
 
-/** Serialize a request body, returning the serialized form and an optional Content-Type header. */
+/**
+ * True for a body `fetch` sends natively: `URLSearchParams`, `FormData`, `Blob`, `ArrayBuffer`,
+ * a typed array or `DataView` (Node's `Buffer` included), or a `ReadableStream`. Each global is
+ * guarded, so a runtime without one still works.
+ */
+const isNativeBody = (body: object): body is Exclude<NonNullable<RequestInit["body"]>, string> =>
+  ArrayBuffer.isView(body) ||
+  body instanceof ArrayBuffer ||
+  (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
+  (typeof FormData !== "undefined" && body instanceof FormData) ||
+  (typeof Blob !== "undefined" && body instanceof Blob) ||
+  (typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
+
+/**
+ * Serialize a request body, returning the serialized form and the Content-Type it implies.
+ *
+ * A native `fetch` body passes through untouched with no Content-Type, so `fetch` sets the
+ * right one (`URLSearchParams` → form-urlencoded, `FormData` → multipart with its boundary).
+ * Strings pass through too. Any other object is serialized as JSON.
+ */
 const serializeBody = <TReq>(
   body: unknown,
   flatten: boolean,
@@ -160,12 +179,17 @@ const serializeBody = <TReq>(
   // `encode` owns the wire shape, so it runs before (and instead of) the flatten walker.
   if (encode) return { serialized: JSON.stringify(encode(body as TReq)), contentType: "application/json" }
   if (typeof body === "string") return { serialized: body, contentType: undefined }
-  if (typeof body === "object" || Array.isArray(body)) {
+  if (typeof body === "object") {
+    if (isNativeBody(body)) return { serialized: body, contentType: undefined }
     const normalized = normalizeBody(body, flatten ? "primitive" : "tagged")
     return { serialized: JSON.stringify(normalized), contentType: "application/json" }
   }
   return { serialized: String(body), contentType: undefined }
 }
+
+/** True when the caller already set a Content-Type, in any spelling. */
+const hasContentType = (headers: Readonly<Record<string, string>>): boolean =>
+  Object.keys(headers).some((key) => key.toLowerCase() === "content-type")
 
 const detectParseMode = (headers: Headers): ParseMode => {
   const contentType = headers.get("content-type") ?? ""
@@ -262,19 +286,24 @@ const doRequest = <T, TReq = unknown>(
       return IO.fail(HttpErrorCompanion.networkError(request.url, request.method, serializeResult.cause))
     }
     const { serialized, contentType } = serializeResult.value
+    const callerHeaders = request.headers ?? {}
+    // A Content-Type the caller set wins over the one the body implies.
     const headers: Record<string, string> = {
-      ...request.headers,
-      ...(contentType ? { "Content-Type": contentType } : {}),
+      ...callerHeaders,
+      ...(contentType && !hasContentType(callerHeaders) ? { "Content-Type": contentType } : {}),
     }
+    // Node's fetch refuses a stream body unless the request is half-duplex; browsers accept the flag.
+    const init = (signal: AbortSignal | undefined): RequestInit & { readonly duplex?: "half" } => ({
+      method: request.method,
+      headers,
+      body: serialized,
+      signal: request.signal ?? signal,
+      ...(typeof ReadableStream !== "undefined" && serialized instanceof ReadableStream ? { duplex: "half" } : {}),
+    })
 
     const responseIO = IO.tryAsync<HttpResponse<T>, HttpError>(
       (signal) =>
-        (config.fetch ?? globalThis.fetch)(request.url, {
-          method: request.method,
-          headers,
-          body: serialized,
-          signal: request.signal ?? signal,
-        }).then(async (response) => {
+        (config.fetch ?? globalThis.fetch)(request.url, init(signal)).then(async (response) => {
           if (!response.ok) {
             const body = await response.text().catch(() => "")
             throw HttpErrorCompanion.httpStatusError(

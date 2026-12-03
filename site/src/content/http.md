@@ -12,7 +12,7 @@ HTTP fetch wrapper returning `IO<never, HttpError, HttpResponse<unknown>>` effec
 - Three typed error variants: `NetworkError`, `HttpStatusError`, `DecodeError`
 - Zero dependencies — uses `globalThis.fetch` (browsers, Node 18+, Bun, Deno)
 - Auto content-type detection from response headers (JSON, text, raw)
-- Body serialization — objects are automatically JSON-serialized with `Content-Type: application/json`. Pass `encode: Encoder<TReq>` to control the wire shape yourself
+- Body serialization — objects are automatically JSON-serialized with `Content-Type: application/json`, unless you set your own `Content-Type`. `fetch`'s own body types (`URLSearchParams`, `FormData`, `Blob`, `ArrayBuffer`, typed arrays, `DataView`, `ReadableStream`) and strings are sent as they are, with the Content-Type `fetch` gives them. Pass `encode: Encoder<TReq>` to control the wire shape yourself
 - Configurable clients with base URLs and default headers
 
 Nothing runs until you call `.run()` or `.runOrThrow()`.
