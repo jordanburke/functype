@@ -64,6 +64,8 @@ type BodyMode = "primitive" | "tagged"
  *   on the response side. Used for functype-to-functype services.
  *
  * Plain objects/arrays recurse in both modes; primitives, Dates, RegExp, Buffer pass through.
+ * A top-level native `fetch` body never reaches here (see `serializeBody`), so the Buffer case
+ * covers a Buffer nested in a JSON body, which `JSON.stringify` then writes in its JSON form.
  */
 const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
   if (value === null || value === undefined) return value
@@ -150,7 +152,31 @@ const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
   return out
 }
 
-/** Serialize a request body, returning the serialized form and an optional Content-Type header. */
+/** True for a body whose Content-Type `fetch` must write itself: a form's, or a multipart body's with its boundary. */
+const isFormBody = (body: unknown): boolean =>
+  (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
+  (typeof FormData !== "undefined" && body instanceof FormData)
+
+/**
+ * True for a body `fetch` sends natively: `URLSearchParams`, `FormData`, `Blob`, `ArrayBuffer`,
+ * a typed array or `DataView` (Node's `Buffer` included), or a `ReadableStream`. Each global is
+ * guarded, so a runtime without one still works.
+ */
+const isNativeBody = (body: object): body is Exclude<NonNullable<RequestInit["body"]>, string> =>
+  ArrayBuffer.isView(body) ||
+  // The tag, not instanceof, so an ArrayBuffer from another realm (vm, an iframe, jsdom) counts too.
+  Object.prototype.toString.call(body) === "[object ArrayBuffer]" ||
+  isFormBody(body) ||
+  (typeof Blob !== "undefined" && body instanceof Blob) ||
+  (typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
+
+/**
+ * Serialize a request body, returning the serialized form and the Content-Type it implies.
+ *
+ * A native `fetch` body passes through untouched with no Content-Type, so `fetch` sets the
+ * right one (`URLSearchParams` → form-urlencoded, `FormData` → multipart with its boundary).
+ * Strings pass through too. Any other object is serialized as JSON.
+ */
 const serializeBody = <TReq>(
   body: unknown,
   flatten: boolean,
@@ -160,11 +186,57 @@ const serializeBody = <TReq>(
   // `encode` owns the wire shape, so it runs before (and instead of) the flatten walker.
   if (encode) return { serialized: JSON.stringify(encode(body as TReq)), contentType: "application/json" }
   if (typeof body === "string") return { serialized: body, contentType: undefined }
-  if (typeof body === "object" || Array.isArray(body)) {
+  if (typeof body === "object") {
+    if (isNativeBody(body)) return { serialized: body, contentType: undefined }
     const normalized = normalizeBody(body, flatten ? "primitive" : "tagged")
     return { serialized: JSON.stringify(normalized), contentType: "application/json" }
   }
   return { serialized: String(body), contentType: undefined }
+}
+
+const isContentType = (name: string): boolean => name.toLowerCase() === "content-type"
+
+/** True when the caller already set a Content-Type, in any spelling. */
+const hasContentType = (headers: Readonly<Record<string, string>>): boolean => Object.keys(headers).some(isContentType)
+
+/**
+ * Merge the client's default headers with the call's, matching names in any spelling, so the
+ * call's `content-type` replaces a default `Content-Type` instead of going out beside it.
+ */
+const mergeHeaders = (
+  defaults: Readonly<Record<string, string>> | undefined,
+  perCall: Readonly<Record<string, string>> | undefined,
+): Record<string, string> => {
+  const callNames = Object.keys(perCall ?? {}).map((name) => name.toLowerCase())
+  const kept = Object.entries(defaults ?? {}).filter(([name]) => !callNames.includes(name.toLowerCase()))
+  return { ...Object.fromEntries(kept), ...perCall }
+}
+
+/** The Content-Type entry a request's headers get only from the client's defaults, if any. */
+const inheritedContentType = (
+  defaults: Readonly<Record<string, string>> | undefined,
+  perCall: Readonly<Record<string, string>> | undefined,
+): readonly [string, string] | undefined =>
+  hasContentType(perCall ?? {}) ? undefined : Object.entries(defaults ?? {}).find(([name]) => isContentType(name))
+
+/** True for a body that carries its own Content-Type: a form, multipart, or a `Blob` with a type. */
+const bodyHasOwnType = (body: unknown): boolean =>
+  isFormBody(body) || (typeof Blob !== "undefined" && body instanceof Blob && body.type !== "")
+
+/**
+ * Drop a Content-Type the headers got only from the client's defaults when the body sent carries
+ * its own: a client-wide `application/json` would mislabel a form, break multipart's boundary, or
+ * override a `Blob`'s type. A Content-Type set on the call, or changed by `beforeRequest`, stays.
+ */
+const dropInheritedContentType = (
+  headers: Readonly<Record<string, string>>,
+  inherited: readonly [string, string] | undefined,
+  body: unknown,
+): Readonly<Record<string, string>> => {
+  if (!inherited || !bodyHasOwnType(body)) return headers
+  const [name, value] = inherited
+  if (headers[name] !== value) return headers
+  return Object.fromEntries(Object.entries(headers).filter(([key]) => key !== name))
 }
 
 const detectParseMode = (headers: Headers): ParseMode => {
@@ -235,7 +307,7 @@ const doRequest = <T, TReq = unknown>(
   const assembled: HttpRequestView = {
     url: buildUrl(config.baseUrl, options.url, options.params),
     method: options.method,
-    headers: { ...config.defaultHeaders, ...options.headers },
+    headers: mergeHeaders(config.defaultHeaders, options.headers),
     body: options.body,
     signal: options.signal,
     parseAs: options.parseAs,
@@ -262,19 +334,31 @@ const doRequest = <T, TReq = unknown>(
       return IO.fail(HttpErrorCompanion.networkError(request.url, request.method, serializeResult.cause))
     }
     const { serialized, contentType } = serializeResult.value
+    // Decided on the body after the hook, since the hook may swap it. `encode` sends JSON, so it keeps the header.
+    const callerHeaders = options.encode
+      ? (request.headers ?? {})
+      : dropInheritedContentType(
+          request.headers ?? {},
+          inheritedContentType(config.defaultHeaders, options.headers),
+          request.body,
+        )
+    // A Content-Type the caller set wins over the one the body implies.
     const headers: Record<string, string> = {
-      ...request.headers,
-      ...(contentType ? { "Content-Type": contentType } : {}),
+      ...callerHeaders,
+      ...(contentType && !hasContentType(callerHeaders) ? { "Content-Type": contentType } : {}),
     }
+    // Node's fetch refuses a stream body unless the request is half-duplex; browsers accept the flag.
+    const init = (signal: AbortSignal | undefined): RequestInit & { readonly duplex?: "half" } => ({
+      method: request.method,
+      headers,
+      body: serialized,
+      signal: request.signal ?? signal,
+      ...(typeof ReadableStream !== "undefined" && serialized instanceof ReadableStream ? { duplex: "half" } : {}),
+    })
 
     const responseIO = IO.tryAsync<HttpResponse<T>, HttpError>(
       (signal) =>
-        (config.fetch ?? globalThis.fetch)(request.url, {
-          method: request.method,
-          headers,
-          body: serialized,
-          signal: request.signal ?? signal,
-        }).then(async (response) => {
+        (config.fetch ?? globalThis.fetch)(request.url, init(signal)).then(async (response) => {
           if (!response.ok) {
             const body = await response.text().catch(() => "")
             throw HttpErrorCompanion.httpStatusError(

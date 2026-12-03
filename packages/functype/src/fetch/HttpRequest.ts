@@ -56,7 +56,7 @@ export interface HttpRequestOptions<T = unknown, TReq = unknown> {
   readonly flatten?: boolean
   /**
    * Request-side encoder. When set, the body goes on the wire as `JSON.stringify(encode(body))`
-   * with `Content-Type: application/json`, and `flatten` is ignored. Use it when `flatten` can't
+   * with `Content-Type: application/json` (unless a header sets another), and `flatten` is ignored. Use it when `flatten` can't
    * express the wire shape: custom date formats, snake_case keys, stripping fields. A throw inside
    * `encode` fails the request with `HttpError.NetworkError`, like any body that can't be serialized.
    *
