@@ -343,3 +343,126 @@ describe("Http default Content-Type and beforeRequest", () => {
     expect(sent[0]?.contentType).toBe("text/plain")
   })
 })
+
+/** Header names that differ only in spelling used to survive side by side, and a renaming hook hid the inherited type. */
+describe("Http header names in any spelling", () => {
+  it("drops the inherited Content-Type for a form when a hook lowercases the header names", async () => {
+    const { fetch, sent } = recordingFetch()
+    await Http.client({
+      fetch,
+      defaultHeaders: { "Content-Type": "application/json" },
+      beforeRequest: (req) =>
+        IO.succeed({ ...req, headers: Object.fromEntries(new Headers(req.headers ?? {}).entries()) }),
+    })
+      .post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) })
+      .runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+  })
+
+  it("keeps the last of two Content-Type spellings in defaultHeaders, for a JSON body", async () => {
+    const sent = await post({ a: 1 }, undefined, {
+      "Content-Type": "application/json",
+      "content-type": "application/vnd.api+json",
+    })
+    expect(sent.contentType).toBe("application/vnd.api+json")
+  })
+
+  it("drops both Content-Type spellings in defaultHeaders for a FormData body", async () => {
+    const form = new FormData()
+    form.append("name", "alice")
+    const sent = await post(form, undefined, {
+      "Content-Type": "application/json",
+      "content-type": "application/vnd.api+json",
+    })
+    expect(sent.contentType).toMatch(/^multipart\/form-data; boundary=/)
+  })
+
+  it("keeps the last of two Content-Type spellings on one call", async () => {
+    const sent = await post({ a: 1 }, { "Content-Type": "text/plain", "content-type": "application/vnd.api+json" })
+    expect(sent.contentType).toBe("application/vnd.api+json")
+  })
+
+  it("keeps a Content-Type a renaming hook changes, for a form body", async () => {
+    const { fetch, sent } = recordingFetch()
+    await Http.client({
+      fetch,
+      defaultHeaders: { "Content-Type": "application/json" },
+      beforeRequest: (req) => IO.succeed({ ...req, headers: { "content-type": "text/plain" } }),
+    })
+      .post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) })
+      .runOrThrow()
+    expect(sent[0]?.contentType).toBe("text/plain")
+  })
+})
+
+/** A hook's headers are reduced to one value per name too, so a second spelling never goes out joined. */
+describe("Http header names a beforeRequest hook adds", () => {
+  const hookClient = (
+    defaultHeaders: Record<string, string>,
+    hook: (headers: Record<string, string>, body: unknown) => { headers: Record<string, string>; body: unknown },
+  ) => {
+    const { fetch, sent } = recordingFetch()
+    const inits: (RequestInit | undefined)[] = []
+    const client = Http.client({
+      fetch: (input, init) => {
+        inits.push(init)
+        return fetch(input, init)
+      },
+      defaultHeaders,
+      beforeRequest: (req) => IO.succeed({ ...req, ...hook(req.headers ?? {}, req.body) }),
+    })
+    return { client, sent, inits }
+  }
+
+  it("sends the hook's lowercase content-type alone for a form body", async () => {
+    const { client, sent } = hookClient({ "Content-Type": "application/json" }, (headers, body) => ({
+      headers: { ...headers, "content-type": "text/plain" },
+      body,
+    }))
+    await client.post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("text/plain")
+  })
+
+  it("sends the hook's lowercase content-type alone for a JSON body", async () => {
+    const { client, sent } = hookClient({ "Content-Type": "application/json" }, (headers, body) => ({
+      headers: { ...headers, "content-type": "text/plain" },
+      body,
+    }))
+    await client.post("https://api.test/token", { body: { a: 1 } }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("text/plain")
+  })
+
+  it("sends the form type a hook adds when it swaps in a form body", async () => {
+    const { client, sent } = hookClient({ "Content-Type": "application/json" }, (headers) => ({
+      headers: { ...headers, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ a: "b" }),
+    }))
+    await client.post("https://api.test/token", { body: { a: 1 } }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/x-www-form-urlencoded")
+    expect(sent[0]?.text).toBe("a=b")
+  })
+
+  it("keeps the last of two spellings a hook returns", async () => {
+    const { client, sent } = hookClient({}, (_, body) => ({
+      headers: { "Content-Type": "a/a", "content-type": "b/b" },
+      body,
+    }))
+    await client.post("https://api.test/token", { body: { a: 1 } }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("b/b")
+  })
+
+  it("drops a padded default when a hook round-trips the headers through Headers", async () => {
+    const { client, sent } = hookClient({ "Content-Type": "application/json " }, (headers, body) => ({
+      headers: Object.fromEntries(new Headers(headers).entries()),
+      body,
+    }))
+    await client.post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+  })
+
+  it("keeps the last of two spellings of a header other than Content-Type", async () => {
+    const { client, inits } = hookClient({ Accept: "a/a", accept: "b/b" }, (headers, body) => ({ headers, body }))
+    await client.post("https://api.test/token", { body: { a: 1 } }).runOrThrow()
+    expect(new Headers(inits[0]?.headers).get("accept")).toBe("b/b")
+  })
+})
