@@ -208,14 +208,15 @@ const hasContentType = (headers: Readonly<Record<string, string>>): boolean => O
 const mergeHeaders = (
   defaults: Readonly<Record<string, string>> | undefined,
   perCall: Readonly<Record<string, string>> | undefined,
-): Record<string, string> =>
-  [...Object.entries(defaults ?? {}), ...Object.entries(perCall ?? {})].reduce<Record<string, string>>(
-    (merged, [name, value]) => ({
-      ...Object.fromEntries(Object.entries(merged).filter(([key]) => key.toLowerCase() !== name.toLowerCase())),
-      [name]: value,
-    }),
-    {},
+): Record<string, string> => {
+  // Keyed by lowercase name; each entry keeps the spelling and value of the last one seen.
+  const byName = Object.fromEntries(
+    [...Object.entries(defaults ?? {}), ...Object.entries(perCall ?? {})].map(
+      ([name, value]) => [name.toLowerCase(), [name, value]] as const,
+    ),
   )
+  return Object.fromEntries(Object.values(byName))
+}
 
 /** The Content-Type value a request's headers get only from the client's defaults, if any. */
 const inheritedContentType = (
@@ -235,8 +236,10 @@ const bodyHasOwnType = (body: unknown): boolean =>
  * its own: a client-wide `application/json` would mislabel a form, break multipart's boundary, or
  * override a `Blob`'s type. A Content-Type set on the call, or changed by `beforeRequest`, stays.
  *
- * Entries match by value, in any spelling, so a hook that renames headers (`content-type` for
- * `Content-Type`) still counts as leaving the inherited one alone.
+ * Takes headers with one value per name (see `mergeHeaders`), so a hook that renames the header
+ * or adds a second spelling leaves exactly one Content-Type to compare. Values compare trimmed,
+ * since `Headers` trims them. A hook that re-sets the inherited value can't be told from one that
+ * left it alone, so that value is dropped too.
  */
 const dropInheritedContentType = (
   headers: Readonly<Record<string, string>>,
@@ -244,8 +247,8 @@ const dropInheritedContentType = (
   body: unknown,
 ): Readonly<Record<string, string>> => {
   if (inherited === undefined || !bodyHasOwnType(body)) return headers
-  const contentTypes = Object.entries(headers).filter(([name]) => isContentType(name))
-  if (contentTypes.length === 0 || contentTypes.some(([, value]) => value !== inherited)) return headers
+  const contentType = Object.entries(headers).find(([name]) => isContentType(name))
+  if (contentType?.[1].trim() !== inherited.trim()) return headers
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !isContentType(name)))
 }
 
@@ -345,10 +348,12 @@ const doRequest = <T, TReq = unknown>(
     }
     const { serialized, contentType } = serializeResult.value
     // Decided on the body after the hook, since the hook may swap it. `encode` sends JSON, so it keeps the header.
+    // The hook may add a second spelling of a header, so reduce to one value per name again.
+    const hookHeaders = mergeHeaders(request.headers, undefined)
     const callerHeaders = options.encode
-      ? (request.headers ?? {})
+      ? hookHeaders
       : dropInheritedContentType(
-          request.headers ?? {},
+          hookHeaders,
           inheritedContentType(config.defaultHeaders, options.headers),
           request.body,
         )
