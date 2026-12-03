@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import type { Encoder } from "@/decoder"
 import { Http } from "@/fetch/Http"
+import { IO } from "@/io"
+import { runInNewContext } from "node:vm"
 
 type Sent = { readonly contentType: string | null; readonly text: string; readonly body: unknown }
 
@@ -19,9 +21,13 @@ const recordingFetch = () => {
   return { fetch, sent }
 }
 
-const post = async (body: unknown, headers?: Record<string, string>): Promise<Sent> => {
+const post = async (
+  body: unknown,
+  headers?: Record<string, string>,
+  defaultHeaders?: Record<string, string>,
+): Promise<Sent> => {
   const { fetch, sent } = recordingFetch()
-  await Http.client({ fetch })
+  await Http.client({ fetch, ...(defaultHeaders ? { defaultHeaders } : {}) })
     .post("https://api.test/token", { body, ...(headers ? { headers } : {}) })
     .runOrThrow()
   const first = sent[0]
@@ -77,6 +83,7 @@ describe("Http native fetch bodies", () => {
     const view = new DataView(new Uint8Array([104, 105]).buffer)
     const sent = await post(view)
     expect(sent.body).toBe(view)
+    expect(sent.contentType).toBeNull()
     expect(sent.text).toBe("hi")
   })
 
@@ -85,7 +92,34 @@ describe("Http native fetch bodies", () => {
     const buffer = Buffer.from("hi")
     const sent = await post(buffer)
     expect(sent.body).toBe(buffer)
+    expect(sent.contentType).toBeNull()
     expect(sent.text).toBe("hi")
+  })
+
+  it("sends an ArrayBuffer from another realm as bytes", async () => {
+    const buffer = runInNewContext("new Uint8Array([104, 105]).buffer") as ArrayBuffer
+    expect(buffer instanceof ArrayBuffer).toBe(false)
+    const sent = await post(buffer)
+    expect(sent.body).toBe(buffer)
+    expect(sent.text).toBe("hi")
+  })
+
+  it("sends a Blob with no type with no Content-Type", async () => {
+    const sent = await post(new Blob(["x"]))
+    expect(sent.contentType).toBeNull()
+    expect(sent.text).toBe("x")
+  })
+
+  it("sends a native body a beforeRequest hook swaps in", async () => {
+    const { fetch, sent } = recordingFetch()
+    await Http.client({
+      fetch,
+      beforeRequest: (req) => IO.succeed({ ...req, body: new URLSearchParams({ a: "b" }) }),
+    })
+      .post("https://api.test/token", { body: { a: "b" } })
+      .runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+    expect(sent[0]?.text).toBe("a=b")
   })
 
   it("sends a ReadableStream, marked half-duplex so Node's fetch accepts it", async () => {
@@ -165,5 +199,74 @@ describe("Http explicit Content-Type", () => {
       .post("https://api.test/token", { body: { a: 1 } })
       .runOrThrow()
     expect(sent[0]?.contentType).toBe("application/problem+json")
+  })
+})
+
+/** A Content-Type from the client's defaultHeaders and one from the call used to go out side by side. */
+describe("Http default and per-call headers", () => {
+  it("lets the call's Content-Type replace the default's, in any spelling", async () => {
+    const sent = await post(
+      { a: 1 },
+      { "content-type": "application/vnd.api+json" },
+      { "Content-Type": "application/json" },
+    )
+    expect(sent.contentType).toBe("application/vnd.api+json")
+  })
+
+  it("matches other headers in any spelling too", async () => {
+    const { fetch } = recordingFetch()
+    const inits: (RequestInit | undefined)[] = []
+    await Http.client({
+      fetch: (input, init) => {
+        inits.push(init)
+        return fetch(input, init)
+      },
+      defaultHeaders: { Authorization: "Bearer old" },
+    })
+      .post("https://api.test/token", { body: { a: 1 }, headers: { authorization: "Bearer new" } })
+      .runOrThrow()
+    expect(new Headers(inits[0]?.headers).get("authorization")).toBe("Bearer new")
+  })
+
+  it("keeps the other default headers", async () => {
+    const { fetch } = recordingFetch()
+    const inits: (RequestInit | undefined)[] = []
+    await Http.client({
+      fetch: (input, init) => {
+        inits.push(init)
+        return fetch(input, init)
+      },
+      defaultHeaders: { "X-Request-Source": "test", "Content-Type": "application/json" },
+    })
+      .post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) })
+      .runOrThrow()
+    expect(new Headers(inits[0]?.headers).get("x-request-source")).toBe("test")
+  })
+
+  it("drops a default JSON Content-Type for a URLSearchParams body", async () => {
+    const sent = await post(new URLSearchParams({ a: "b" }), undefined, { "Content-Type": "application/json" })
+    expect(sent.contentType).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+    expect(sent.text).toBe("a=b")
+  })
+
+  it("drops a default Content-Type for a FormData body, so multipart keeps its boundary", async () => {
+    const form = new FormData()
+    form.append("name", "alice")
+    const sent = await post(form, undefined, { "content-type": "application/json" })
+    expect(sent.contentType).toMatch(/^multipart\/form-data; boundary=/)
+  })
+
+  it("keeps a default Content-Type for a byte body, which has no type of its own", async () => {
+    const sent = await post(new Uint8Array([104, 105]), undefined, { "Content-Type": "application/octet-stream" })
+    expect(sent.contentType).toBe("application/octet-stream")
+  })
+
+  it("keeps a Content-Type set on the call for a form body", async () => {
+    const sent = await post(
+      new URLSearchParams({ a: "b" }),
+      { "Content-Type": "text/plain" },
+      { "Content-Type": "application/json" },
+    )
+    expect(sent.contentType).toBe("text/plain")
   })
 })

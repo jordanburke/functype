@@ -64,6 +64,8 @@ type BodyMode = "primitive" | "tagged"
  *   on the response side. Used for functype-to-functype services.
  *
  * Plain objects/arrays recurse in both modes; primitives, Dates, RegExp, Buffer pass through.
+ * A top-level native `fetch` body never reaches here (see `serializeBody`), so the Buffer case
+ * covers a Buffer nested in a JSON body, which `JSON.stringify` then writes in its JSON form.
  */
 const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
   if (value === null || value === undefined) return value
@@ -150,6 +152,11 @@ const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
   return out
 }
 
+/** True for a body whose Content-Type `fetch` must write itself: a form's, or a multipart body's with its boundary. */
+const isFormBody = (body: unknown): boolean =>
+  (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
+  (typeof FormData !== "undefined" && body instanceof FormData)
+
 /**
  * True for a body `fetch` sends natively: `URLSearchParams`, `FormData`, `Blob`, `ArrayBuffer`,
  * a typed array or `DataView` (Node's `Buffer` included), or a `ReadableStream`. Each global is
@@ -157,9 +164,9 @@ const normalizeBody = (value: unknown, mode: BodyMode): unknown => {
  */
 const isNativeBody = (body: object): body is Exclude<NonNullable<RequestInit["body"]>, string> =>
   ArrayBuffer.isView(body) ||
-  body instanceof ArrayBuffer ||
-  (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) ||
-  (typeof FormData !== "undefined" && body instanceof FormData) ||
+  // The tag, not instanceof, so an ArrayBuffer from another realm (vm, an iframe, jsdom) counts too.
+  Object.prototype.toString.call(body) === "[object ArrayBuffer]" ||
+  isFormBody(body) ||
   (typeof Blob !== "undefined" && body instanceof Blob) ||
   (typeof ReadableStream !== "undefined" && body instanceof ReadableStream)
 
@@ -187,9 +194,31 @@ const serializeBody = <TReq>(
   return { serialized: String(body), contentType: undefined }
 }
 
+const isContentType = (name: string): boolean => name.toLowerCase() === "content-type"
+
 /** True when the caller already set a Content-Type, in any spelling. */
-const hasContentType = (headers: Readonly<Record<string, string>>): boolean =>
-  Object.keys(headers).some((key) => key.toLowerCase() === "content-type")
+const hasContentType = (headers: Readonly<Record<string, string>>): boolean => Object.keys(headers).some(isContentType)
+
+/**
+ * Merge the client's default headers with the call's, matching names in any spelling, so the
+ * call's `content-type` replaces a default `Content-Type` instead of going out beside it.
+ *
+ * A default Content-Type is dropped for a `URLSearchParams` or `FormData` body: a client-wide
+ * `application/json` would mislabel the form, and break multipart, which needs its boundary.
+ * A Content-Type set on the call itself still wins.
+ */
+const mergeHeaders = (
+  defaults: Readonly<Record<string, string>> | undefined,
+  perCall: Readonly<Record<string, string>> | undefined,
+  body: unknown,
+): Record<string, string> => {
+  const callNames = Object.keys(perCall ?? {}).map((name) => name.toLowerCase())
+  const dropDefaultContentType = isFormBody(body)
+  const kept = Object.entries(defaults ?? {}).filter(
+    ([name]) => !callNames.includes(name.toLowerCase()) && !(dropDefaultContentType && isContentType(name)),
+  )
+  return { ...Object.fromEntries(kept), ...perCall }
+}
 
 const detectParseMode = (headers: Headers): ParseMode => {
   const contentType = headers.get("content-type") ?? ""
@@ -259,7 +288,7 @@ const doRequest = <T, TReq = unknown>(
   const assembled: HttpRequestView = {
     url: buildUrl(config.baseUrl, options.url, options.params),
     method: options.method,
-    headers: { ...config.defaultHeaders, ...options.headers },
+    headers: mergeHeaders(config.defaultHeaders, options.headers, options.body),
     body: options.body,
     signal: options.signal,
     parseAs: options.parseAs,
