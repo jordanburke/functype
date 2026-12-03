@@ -200,24 +200,31 @@ const isContentType = (name: string): boolean => name.toLowerCase() === "content
 const hasContentType = (headers: Readonly<Record<string, string>>): boolean => Object.keys(headers).some(isContentType)
 
 /**
- * Merge the client's default headers with the call's, matching names in any spelling, so the
- * call's `content-type` replaces a default `Content-Type` instead of going out beside it.
+ * Merge the client's default headers with the call's into one value per header name, matching
+ * names in any spelling. A later entry replaces an earlier one, so the call's `content-type`
+ * replaces a default `Content-Type`, and two spellings inside one object keep the last, instead
+ * of going out joined (`application/json, application/vnd.api+json`).
  */
 const mergeHeaders = (
   defaults: Readonly<Record<string, string>> | undefined,
   perCall: Readonly<Record<string, string>> | undefined,
-): Record<string, string> => {
-  const callNames = Object.keys(perCall ?? {}).map((name) => name.toLowerCase())
-  const kept = Object.entries(defaults ?? {}).filter(([name]) => !callNames.includes(name.toLowerCase()))
-  return { ...Object.fromEntries(kept), ...perCall }
-}
+): Record<string, string> =>
+  [...Object.entries(defaults ?? {}), ...Object.entries(perCall ?? {})].reduce<Record<string, string>>(
+    (merged, [name, value]) => ({
+      ...Object.fromEntries(Object.entries(merged).filter(([key]) => key.toLowerCase() !== name.toLowerCase())),
+      [name]: value,
+    }),
+    {},
+  )
 
-/** The Content-Type entry a request's headers get only from the client's defaults, if any. */
+/** The Content-Type value a request's headers get only from the client's defaults, if any. */
 const inheritedContentType = (
   defaults: Readonly<Record<string, string>> | undefined,
   perCall: Readonly<Record<string, string>> | undefined,
-): readonly [string, string] | undefined =>
-  hasContentType(perCall ?? {}) ? undefined : Object.entries(defaults ?? {}).find(([name]) => isContentType(name))
+): string | undefined =>
+  hasContentType(perCall ?? {})
+    ? undefined
+    : Object.entries(mergeHeaders(defaults, undefined)).find(([name]) => isContentType(name))?.[1]
 
 /** True for a body that carries its own Content-Type: a form, multipart, or a `Blob` with a type. */
 const bodyHasOwnType = (body: unknown): boolean =>
@@ -227,16 +234,19 @@ const bodyHasOwnType = (body: unknown): boolean =>
  * Drop a Content-Type the headers got only from the client's defaults when the body sent carries
  * its own: a client-wide `application/json` would mislabel a form, break multipart's boundary, or
  * override a `Blob`'s type. A Content-Type set on the call, or changed by `beforeRequest`, stays.
+ *
+ * Entries match by value, in any spelling, so a hook that renames headers (`content-type` for
+ * `Content-Type`) still counts as leaving the inherited one alone.
  */
 const dropInheritedContentType = (
   headers: Readonly<Record<string, string>>,
-  inherited: readonly [string, string] | undefined,
+  inherited: string | undefined,
   body: unknown,
 ): Readonly<Record<string, string>> => {
-  if (!inherited || !bodyHasOwnType(body)) return headers
-  const [name, value] = inherited
-  if (headers[name] !== value) return headers
-  return Object.fromEntries(Object.entries(headers).filter(([key]) => key !== name))
+  if (inherited === undefined || !bodyHasOwnType(body)) return headers
+  const contentTypes = Object.entries(headers).filter(([name]) => isContentType(name))
+  if (contentTypes.length === 0 || contentTypes.some(([, value]) => value !== inherited)) return headers
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !isContentType(name)))
 }
 
 const detectParseMode = (headers: Headers): ParseMode => {
