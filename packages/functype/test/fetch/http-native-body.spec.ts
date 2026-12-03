@@ -269,4 +269,77 @@ describe("Http default and per-call headers", () => {
     )
     expect(sent.contentType).toBe("text/plain")
   })
+
+  it("drops a default Content-Type for a Blob that has its own type", async () => {
+    const sent = await post(new Blob(["x"], { type: "image/png" }), undefined, { "Content-Type": "application/json" })
+    expect(sent.contentType).toBe("image/png")
+  })
+
+  it("keeps a default Content-Type for a Blob with no type", async () => {
+    const sent = await post(new Blob(["x"]), undefined, { "Content-Type": "application/octet-stream" })
+    expect(sent.contentType).toBe("application/octet-stream")
+  })
+
+  it("keeps a default Content-Type when encode sends a form body as JSON", async () => {
+    const { fetch, sent } = recordingFetch()
+    const encode: Encoder<URLSearchParams> = (p) => ({ a: p.get("a") })
+    await Http.client({ fetch, defaultHeaders: { "Content-Type": "application/vnd.api+json" } })
+      .post("https://api.test/token", { body: new URLSearchParams({ a: "b" }), encode })
+      .runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/vnd.api+json")
+    expect(sent[0]?.text).toBe('{"a":"b"}')
+  })
+})
+
+/** The default Content-Type is dropped based on the body the hook returns, not the one the call passed. */
+describe("Http default Content-Type and beforeRequest", () => {
+  const withHook = (
+    defaultHeaders: Record<string, string>,
+    swap: (body: unknown, headers: Record<string, string>) => { body: unknown; headers: Record<string, string> },
+  ) => {
+    const { fetch, sent } = recordingFetch()
+    const client = Http.client({
+      fetch,
+      defaultHeaders,
+      beforeRequest: (req) => IO.succeed({ ...req, ...swap(req.body, req.headers ?? {}) }),
+    })
+    return { client, sent }
+  }
+
+  it("drops it when the hook swaps in a URLSearchParams body", async () => {
+    const { client, sent } = withHook({ "Content-Type": "application/json" }, (_, headers) => ({
+      body: new URLSearchParams({ a: "b" }),
+      headers,
+    }))
+    await client.post("https://api.test/token", { body: { a: 1 } }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/x-www-form-urlencoded;charset=UTF-8")
+    expect(sent[0]?.text).toBe("a=b")
+  })
+
+  it("drops it when the hook swaps in a FormData body", async () => {
+    const form = new FormData()
+    form.append("name", "alice")
+    const { client, sent } = withHook({ "content-type": "application/json" }, (_, headers) => ({ body: form, headers }))
+    await client.post("https://api.test/upload", { body: { a: 1 } }).runOrThrow()
+    expect(sent[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/)
+  })
+
+  it("keeps it when the hook swaps a form body for an object", async () => {
+    const { client, sent } = withHook({ "Content-Type": "application/vnd.api+json" }, (_, headers) => ({
+      body: { a: 1 },
+      headers,
+    }))
+    await client.post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("application/vnd.api+json")
+    expect(sent[0]?.text).toBe('{"a":1}')
+  })
+
+  it("keeps a Content-Type the hook sets, even for a form body", async () => {
+    const { client, sent } = withHook({ "Content-Type": "application/json" }, (body, headers) => ({
+      body,
+      headers: { ...headers, "Content-Type": "text/plain" },
+    }))
+    await client.post("https://api.test/token", { body: new URLSearchParams({ a: "b" }) }).runOrThrow()
+    expect(sent[0]?.contentType).toBe("text/plain")
+  })
 })

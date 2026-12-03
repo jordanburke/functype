@@ -202,22 +202,41 @@ const hasContentType = (headers: Readonly<Record<string, string>>): boolean => O
 /**
  * Merge the client's default headers with the call's, matching names in any spelling, so the
  * call's `content-type` replaces a default `Content-Type` instead of going out beside it.
- *
- * A default Content-Type is dropped for a `URLSearchParams` or `FormData` body: a client-wide
- * `application/json` would mislabel the form, and break multipart, which needs its boundary.
- * A Content-Type set on the call itself still wins.
  */
 const mergeHeaders = (
   defaults: Readonly<Record<string, string>> | undefined,
   perCall: Readonly<Record<string, string>> | undefined,
-  body: unknown,
 ): Record<string, string> => {
   const callNames = Object.keys(perCall ?? {}).map((name) => name.toLowerCase())
-  const dropDefaultContentType = isFormBody(body)
-  const kept = Object.entries(defaults ?? {}).filter(
-    ([name]) => !callNames.includes(name.toLowerCase()) && !(dropDefaultContentType && isContentType(name)),
-  )
+  const kept = Object.entries(defaults ?? {}).filter(([name]) => !callNames.includes(name.toLowerCase()))
   return { ...Object.fromEntries(kept), ...perCall }
+}
+
+/** The Content-Type entry a request's headers get only from the client's defaults, if any. */
+const inheritedContentType = (
+  defaults: Readonly<Record<string, string>> | undefined,
+  perCall: Readonly<Record<string, string>> | undefined,
+): readonly [string, string] | undefined =>
+  hasContentType(perCall ?? {}) ? undefined : Object.entries(defaults ?? {}).find(([name]) => isContentType(name))
+
+/** True for a body that carries its own Content-Type: a form, multipart, or a `Blob` with a type. */
+const bodyHasOwnType = (body: unknown): boolean =>
+  isFormBody(body) || (typeof Blob !== "undefined" && body instanceof Blob && body.type !== "")
+
+/**
+ * Drop a Content-Type the headers got only from the client's defaults when the body sent carries
+ * its own: a client-wide `application/json` would mislabel a form, break multipart's boundary, or
+ * override a `Blob`'s type. A Content-Type set on the call, or changed by `beforeRequest`, stays.
+ */
+const dropInheritedContentType = (
+  headers: Readonly<Record<string, string>>,
+  inherited: readonly [string, string] | undefined,
+  body: unknown,
+): Readonly<Record<string, string>> => {
+  if (!inherited || !bodyHasOwnType(body)) return headers
+  const [name, value] = inherited
+  if (headers[name] !== value) return headers
+  return Object.fromEntries(Object.entries(headers).filter(([key]) => key !== name))
 }
 
 const detectParseMode = (headers: Headers): ParseMode => {
@@ -288,7 +307,7 @@ const doRequest = <T, TReq = unknown>(
   const assembled: HttpRequestView = {
     url: buildUrl(config.baseUrl, options.url, options.params),
     method: options.method,
-    headers: mergeHeaders(config.defaultHeaders, options.headers, options.body),
+    headers: mergeHeaders(config.defaultHeaders, options.headers),
     body: options.body,
     signal: options.signal,
     parseAs: options.parseAs,
@@ -315,7 +334,14 @@ const doRequest = <T, TReq = unknown>(
       return IO.fail(HttpErrorCompanion.networkError(request.url, request.method, serializeResult.cause))
     }
     const { serialized, contentType } = serializeResult.value
-    const callerHeaders = request.headers ?? {}
+    // Decided on the body after the hook, since the hook may swap it. `encode` sends JSON, so it keeps the header.
+    const callerHeaders = options.encode
+      ? (request.headers ?? {})
+      : dropInheritedContentType(
+          request.headers ?? {},
+          inheritedContentType(config.defaultHeaders, options.headers),
+          request.body,
+        )
     // A Content-Type the caller set wins over the one the body implies.
     const headers: Record<string, string> = {
       ...callerHeaders,
