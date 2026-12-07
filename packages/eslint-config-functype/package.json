@@ -83,7 +83,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.7"
+    "tsdown": "^0.23.8"
   },
   "publishConfig": {
     "access": "public",
