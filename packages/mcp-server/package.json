@@ -65,7 +65,7 @@
   ],
   "dependencies": {
     "@typescript-eslint/parser": "^8.74.0",
-    "eslint": "^10.2.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-functype": "workspace:*",
     "functype": "workspace:*",
     "somamcp": "^2.11.1",
