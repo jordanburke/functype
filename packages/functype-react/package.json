@@ -71,7 +71,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.7"
+    "tsdown": "^0.23.8"
   },
   "type": "module",
   "main": "./dist/index.js",

@@ -75,7 +75,7 @@
   "devDependencies": {
     "@types/node": "^24.19.4",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.7",
+    "tsdown": "^0.23.8",
     "tsx": "^4.23.15"
   },
   "prettier": "ts-builds/prettier"
