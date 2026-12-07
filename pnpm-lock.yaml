@@ -542,8 +542,8 @@ importers:
         specifier: workspace:*
         version: link:../functype
       somamcp:
-        specifier: ^2.11.1
-        version: 2.11.1
+        specifier: ^2.14.0
+        version: 2.14.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2903,8 +2903,8 @@ packages:
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
 
-  functype-log@2.0.0:
-    resolution: {integrity: sha512-o5sbrWRMBiF28W4MVVeMBvGF88Oluz0IZGPFB84LZmXu43/Lz5q4j4f87Pk0rXIGawemDhqKLoUPl5qm6DdtQg==}
+  functype-log@2.6.0:
+    resolution: {integrity: sha512-diUwNcCX1K+usQCYZGM2qFPiOxQl8jvWokiby5CvABOtO8si8qYcC5641YO97H4drtUQD9Z+Cq0pjzK+cCbCyA==}
     engines: {node: '>=18.17.0'}
     peerDependencies:
       functype: '>=0.60.0'
@@ -2917,6 +2917,10 @@ packages:
 
   functype@2.0.0:
     resolution: {integrity: sha512-3A7/gam2Q1Ll4e5p8sDKMZQ3DA4jT4+ouDzVut4pweW579S4i/jqkrvMrlA1SNCh7Y7Da+OpMzMUpfkcly0YeA==}
+    hasBin: true
+
+  functype@2.6.0:
+    resolution: {integrity: sha512-WrXza5sPnrtZoJSSRp2hddQoEJ9VVROYnJxQDLsa/TIiE/UppgYtNavNzGfmd+EWF3Z2yeqRJP2XKcCo/gz8Gg==}
     hasBin: true
 
   get-caller-file@2.0.5:
@@ -3684,8 +3688,8 @@ packages:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
 
-  somamcp@2.11.1:
-    resolution: {integrity: sha512-Hg57zCTa1Y/0N2Lo+FtwpcB/SQzd/n7M3X60LdnYiOwZIg45GolxYvBPBFB1IfD2+/2Un/wzhqmRjB7Flfm58A==}
+  somamcp@2.14.0:
+    resolution: {integrity: sha512-cJ9flnDIYMXdbQCeEHqtkKyYQxrH0Kh/FlThksrYo8GYf1LbBqZ+cNtCgLEZjIFnXLlh/p8zmssMjiduPoFsCA==}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
     peerDependenciesMeta:
@@ -6569,15 +6573,17 @@ snapshots:
 
   function-bind@1.1.2: {}
 
-  functype-log@2.0.0(functype@2.0.0):
+  functype-log@2.6.0(functype@2.6.0):
     dependencies:
-      functype: 2.0.0
+      functype: 2.6.0
 
   functype-os@2.0.0(functype@2.0.0):
     dependencies:
       functype: 2.0.0
 
   functype@2.0.0: {}
+
+  functype@2.6.0: {}
 
   get-caller-file@2.0.5: {}
 
@@ -7347,13 +7353,13 @@ snapshots:
 
   smol-toml@1.9.1: {}
 
-  somamcp@2.11.1:
+  somamcp@2.14.0:
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/server': 2.4.0
-      functype: 2.0.0
-      functype-log: 2.0.0(functype@2.0.0)
+      functype: 2.6.0
+      functype-log: 2.6.0(functype@2.6.0)
       hono: 4.13.23
       zod: 4.6.7
 
