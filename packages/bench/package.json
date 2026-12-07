@@ -15,7 +15,7 @@
     "effect": "4.2.0",
     "esbuild": "^0.28.2",
     "functype": "workspace:*",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   },
   "prettier": {
     "semi": false,
