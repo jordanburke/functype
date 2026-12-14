@@ -20,7 +20,7 @@
   "dependencies": {
     "@astrojs/sitemap": "^3.7.7",
     "astro": "^7.5.0",
-    "shiki": "^4.6.0"
+    "shiki": "^4.6.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
