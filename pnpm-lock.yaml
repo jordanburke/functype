@@ -233,8 +233,8 @@ importers:
   packages/bench:
     devDependencies:
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.1
+        version: 4.2.1
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -2622,8 +2622,8 @@ packages:
       oxc-resolver:
         optional: true
 
-  effect@4.2.0:
-    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   emmet@2.4.11:
     resolution: {integrity: sha512-23QPJB3moh/U9sT4rQzGgeyyGIrcM+GH5uVYg2C6wZIxAIJq7Ng3QLT79tl8FUwDXhyq9SusfknOrofAKqvgyQ==}
@@ -6288,7 +6288,7 @@ snapshots:
 
   dts-resolver@3.0.0: {}
 
-  effect@4.2.0: {}
+  effect@4.2.1: {}
 
   emmet@2.4.11:
     dependencies:
