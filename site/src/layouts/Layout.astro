@@ -62,5 +62,11 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
     <Nav />
     <slot />
     <Footer />
+    <!-- Cloudflare Web Analytics: page counts without cookies. GitHub Pages serves the site, so Cloudflare can't add it. -->
+    <script
+      is:inline
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token": "362cc64ddd0640ad856e7510f8479832"}'></script>
   </body>
 </html>
