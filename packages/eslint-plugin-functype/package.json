@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "@typescript-eslint/rule-tester": "^8.75.0",
+    "@typescript-eslint/rule-tester": "^8.76.0",
     "eslint-config-prettier": "^10.2.0",
     "functype": "workspace:^",
     "ts-builds": "^5.0.0",
