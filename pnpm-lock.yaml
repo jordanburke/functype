@@ -361,8 +361,8 @@ importers:
         specifier: ^28.0.0
         version: 28.0.0
       type-coverage-core:
-        specifier: ^2.31.2
-        version: 2.31.2(typescript@6.0.3)
+        specifier: ^2.31.3
+        version: 2.31.3(typescript@6.0.3)
     devDependencies:
       '@types/node':
         specifier: ^24.19.5
@@ -4055,8 +4055,8 @@ packages:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
     engines: {node: '>= 0.8.0'}
 
-  type-coverage-core@2.31.2:
-    resolution: {integrity: sha512-g6Pw+96CkXiW1H3iffNLDvCQxQEGpOqLJPEETHRPW3Gf377C10S2gxkS0U39xYosGoxcUOTGS1M5UfRbaPEvhg==}
+  type-coverage-core@2.31.3:
+    resolution: {integrity: sha512-zVtJx5WOq6UYtUdwyWkks45aD9iH6EoNqH+gL+FV7Y1Z8ekFq4eHVKXvS9y10yJR4254nHlCHNvesGFdhFPbQQ==}
     peerDependencies:
       typescript: 2 || 3 || 4 || 5 || 6 || 7
 
@@ -7833,7 +7833,7 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
 
-  type-coverage-core@2.31.2(typescript@6.0.3):
+  type-coverage-core@2.31.3(typescript@6.0.3):
     dependencies:
       minimatch: 11.0.5
       normalize-path: 3.0.0

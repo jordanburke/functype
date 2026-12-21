@@ -68,7 +68,7 @@
     "@typescript-eslint/parser": "^8.75.0",
     "eslint-plugin-functype": "workspace:*",
     "ts-morph": "^28.0.0",
-    "type-coverage-core": "^2.31.2"
+    "type-coverage-core": "^2.31.3"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
