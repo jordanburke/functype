@@ -428,11 +428,11 @@ importers:
         specifier: workspace:^
         version: link:../functype
       kysely:
-        specifier: 0.29.9
-        version: 0.29.9
+        specifier: 0.29.10
+        version: 0.29.10
       kysely-pglite-dialect:
         specifier: 1.4.0
-        version: 1.4.0(@electric-sql/pglite@0.6.3)(kysely@0.29.9)
+        version: 1.4.0(@electric-sql/pglite@0.6.3)(kysely@0.29.10)
       ts-builds:
         specifier: ^5.0.0
         version: 5.0.0(@types/node@24.19.5)(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(jiti@2.7.0)(jsdom@31.2.0)(supports-color@7.2.0)(tsdown@0.23.10(@volar/typescript@2.4.28(typescript@6.0.3))(tsx@4.23.15)(typescript@6.0.3)(unrun@0.2.37(synckit@0.11.13)))(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -3270,8 +3270,8 @@ packages:
       '@electric-sql/pglite': ^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.0
       kysely: '>=0.23.0'
 
-  kysely@0.29.9:
-    resolution: {integrity: sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA==}
+  kysely@0.29.10:
+    resolution: {integrity: sha512-iA90P/U8gpUd2LNn3rm4Y+aZnOdBkN+AWzHHgBPe8tVNC3BtOvmMY1uYngwFSK/bZ71a9b6EXY8hoEwAt2rgNA==}
     engines: {node: '>=22.0.0'}
 
   levn@0.4.1:
@@ -6992,12 +6992,12 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  kysely-pglite-dialect@1.4.0(@electric-sql/pglite@0.6.3)(kysely@0.29.9):
+  kysely-pglite-dialect@1.4.0(@electric-sql/pglite@0.6.3)(kysely@0.29.10):
     dependencies:
       '@electric-sql/pglite': 0.6.3
-      kysely: 0.29.9
+      kysely: 0.29.10
 
-  kysely@0.29.9: {}
+  kysely@0.29.10: {}
 
   levn@0.4.1:
     dependencies:
