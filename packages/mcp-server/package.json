@@ -64,8 +64,8 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@typescript-eslint/parser": "^8.75.0",
-    "eslint": "^10.16.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-functype": "workspace:*",
     "functype": "workspace:*",
     "somamcp": "^2.14.0",
