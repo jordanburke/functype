@@ -26,7 +26,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/mdx": "^8.2.0",
     "prettier": "^3.10.3",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }

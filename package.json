@@ -39,7 +39,7 @@
   "devDependencies": {
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.1.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "turbo": "^2.11.17",
     "vitest": "^5.1.2"
   }
