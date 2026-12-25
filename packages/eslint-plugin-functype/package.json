@@ -11,6 +11,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./oxlint": {
+      "types": "./dist/oxlint.d.ts",
+      "import": "./dist/oxlint.js",
+      "default": "./dist/oxlint.js"
     }
   },
   "files": [
@@ -58,13 +63,21 @@
   "peerDependencies": {
     "eslint": "^10.2.1"
   },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "^24.19.5",
     "@typescript-eslint/rule-tester": "^8.76.0",
+    "@typescript/native": "npm:typescript@7.1.2",
     "eslint-config-prettier": "^10.2.0",
     "functype": "workspace:^",
+    "oxlint": "^1.99.0",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.10"
+    "tsdown": "^0.23.10",
+    "typescript": "^6.0.3"
   },
   "publishConfig": {
     "access": "public",

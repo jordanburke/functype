@@ -22,40 +22,48 @@ There is one preset. The code it checks is written by coding agents, and an agen
 - **`error`:** every rule whose precision is measured on real code. A forgotten `.run()`, a dropped `Either` or a throw in render is the kind of mistake an agent makes and a reviewer misses.
 - **`off`:** `prefer-flatmap` and `prefer-do-notation`, whose precision is unmeasured. At `error` they would teach an agent to write `eslint-disable`. Each moves to `error` once it's measured.
 - **At a real boundary, mark it** rather than disable the rule: `@interop <reason>` or `invariant()` for a throw (see below), `Wire<T>` for a data shape.
-- **Type-aware rules:** `no-array-mutation`, `no-floating-io`, `no-floating-result`, `no-serialize-container`, `no-uncalled-method` and `no-container-mutation` need typescript-eslint's parser with `parserOptions.projectService`. Without it they report nothing.
+- **Type-aware rules:** `no-array-mutation`, `no-floating-io`, `no-floating-result`, `no-serialize-container`, `no-uncalled-method` and `no-container-mutation` need typescript-eslint's parser with `parserOptions.projectService`. Without it they report nothing. Others, such as `prefer-list` and `no-get-unsafe`, work without types and are more precise with them. In Oxlint, use the `/oxlint` entry instead (see below).
 - **Make sure the agent runs lint.** An error it never sees doesn't steer it, so put `eslint` in the check it runs before it's done, such as `pnpm validate`.
 
 In 1.x the plugin had three presets: `recommended` and `strict`, which warned on rules still being measured, and `agent`, which didn't. 2.0's `recommended` is 1.x's `agent`, and `strict` and `agent` are gone: a config that names one fails to load (ESLint reports an `Unexpected undefined config`), so update it to `recommended`.
 
-## TypeScript 7
+## Oxlint and TypeScript 7
 
-typescript-eslint, which this plugin runs on, doesn't support TypeScript 7 yet: it loads the TypeScript 6 compiler API, and TypeScript 7.0 ships none. With `typescript@7` as a project's only `typescript`, `npm install` fails on typescript-eslint's peer range, and a forced install fails at lint time with "typescript-eslint does not support TS 7.0". Two paths work today.
+The plugin runs in [Oxlint](https://oxc.rs) as well as ESLint, with every rule working, including those that use types. ESLint isn't needed.
 
-**Run TypeScript 7 side by side with 6.0, which is the setup Microsoft and typescript-eslint point to.** Alias `typescript` to the 6.0 package, so lint loads the 6.0 API, and install TypeScript 7 as `@typescript/native`:
+```bash
+npm install -D eslint-plugin-functype oxlint typescript@^7.1.2
+```
+
+```json
+{
+  "jsPlugins": [{ "name": "functype", "specifier": "eslint-plugin-functype/oxlint" }],
+  "rules": { "functype/no-let": "error", "functype/no-floating-result": "error", "functype/prefer-list": "error" }
+}
+```
+
+- **Use the `/oxlint` entry.** Oxlint gives JS plugins no type information, so this entry asks TypeScript 7.1 for it. The plain `eslint-plugin-functype` specifier loads in Oxlint too, but there the type-aware rules report nothing or fall back to guessing.
+- **It needs TypeScript 7.1 or later,** the first version of 7 with an API. It loads the linted project's own copy: `@typescript/native` if there is one, else `typescript`. With neither, Oxlint stops with an error that says so. Oxlint's `--type-aware` flag is separate: it turns on Oxlint's built-in type-aware rules, not these.
+- **Keeping TypeScript 6 as `typescript`?** Install 7.1 beside it: `"@typescript/native": "npm:typescript@^7.1.2"`.
+- **Each file is typed by its nearest `tsconfig.json`, or a project that one references,** as in an editor. A file only another config includes, such as `tsconfig.test.json`, gets TypeScript's default options, so an import through a `paths` alias has no type and type-aware rules can miss a mistake there. Add that config to `references`.
+- **Some files get no types:** `.vue` and other files TypeScript doesn't open, and a file TypeScript crashes on, which prints a warning. TypeScript 7.1.2 crashes on a file no project includes when `tsconfig.json` has `"files": []`, such as a root `eslint.config.js`. Every rule still runs on these files, with what the syntax alone shows.
+- **List each rule you want.** Oxlint can't read this plugin's `recommended` preset, so copy the levels from the table below.
+- **Oxlint's JS plugins are in alpha,** so pin its version. In an editor, a change to one file reaches the types in another when that other file is next edited.
+
+On two codebases, with every rule on and suppressions removed, Oxlint and ESLint reported the same 533 problems on the same lines. Checked on 2026-12-25 with Oxlint 1.99.0, TypeScript 7.1.2 and typescript-eslint 8.77.0.
+
+**Staying on ESLint with TypeScript 7:** typescript-eslint loads the TypeScript 6 API by default, so alias `typescript` to 6.0 and install 7 as `@typescript/native`:
 
 ```json
 {
   "devDependencies": {
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "@typescript/native": "npm:typescript@7.0.2"
+    "@typescript/native": "npm:typescript@7.1.2"
   }
 }
 ```
 
-`tsc` is then TypeScript 7 and `tsc6` is 6.0. Keep the name `@typescript/native`: under npm, the name decides which package's `tsc` gets linked, and with another alias name `tsc` ran 6.0. typescript-eslint 8.73.0 also declares an optional peer `@typescript/native` for TypeScript 7.1 builds, so a package manager may warn that 7.0.2 misses its range, or install a 7.1 nightly beside it; lint results are the same either way. ESLint, typescript-eslint and every rule here, the type-aware ones included, run unchanged. Checked on 2026-11-22 with typescript-eslint 8.73.0, ESLint 10.14.0 and this plugin's 2.127.2: `no-floating-result` and `no-array-mutation` reported, and `tsc` 7.0.2 type-checked the same project.
-
-**Or run the plugin in Oxlint, without type information.** Oxlint loads it as a JS plugin, unchanged, on a project with only TypeScript 7. In `.oxlintrc.json`:
-
-```json
-{
-  "jsPlugins": ["eslint-plugin-functype"],
-  "rules": { "functype/no-let": "error", "functype/prefer-option": "error", "functype/prefer-list": "error" }
-}
-```
-
-Every rule that works without type information works there. The six type-aware rules, `no-array-mutation`, `no-floating-io`, `no-floating-result`, `no-serialize-container`, `no-uncalled-method` and `no-container-mutation`, report nothing, because Oxlint doesn't pass type information to JS plugins yet. Checked on 2026-11-22 with Oxlint 1.94.0.
-
-When typescript-eslint supports TypeScript 7.1's new compiler API, the 6.0 alias can go and nothing in this plugin changes; its `@typescript/native` peer suggests that name stays. Until then, prefer the side-by-side setup, which keeps the type-aware rules.
+`tsc` is then TypeScript 7 and `tsc6` is 6.0. Keep the name `@typescript/native`: under npm, the name decides which package's `tsc` gets linked. typescript-eslint can also take its types from 7.1, through a setting it still marks experimental.
 
 ## Rules
 

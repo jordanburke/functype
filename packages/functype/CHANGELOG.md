@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **New: `eslint-plugin-functype` runs in Oxlint, type-aware rules included.** Load `{ "name": "functype", "specifier": "eslint-plugin-functype/oxlint" }` under `jsPlugins`. Oxlint gives JS plugins no type information, so this entry gets it from TypeScript 7.1's API, using the project's own `@typescript/native` or `typescript`. It needs TypeScript 7.1 or later; without it, Oxlint stops with an error that says so. The ESLint entry works as before, and `eslint` is now an optional peer dependency. Setup is in the plugin's README.
+
 ## 2.6.0 - 2026-12-03
 
 - **Docs: the 2.4.0 rule for sibling typing holds for `fold`, not `match`.** The 2.4.0 entry says a branch takes its type from a sibling "when the sibling is checked first: a handler with no parameter, or the first handler". In `fold`, annotating the first handler is enough. In `match`, key order doesn't help: `ei.match({ Left: (e) => Left<string, number>(e.message), Right: (v) => Right(v) })` gives `Right(v)` an `unknown` left. Annotate both handlers, or pass `match<Either<string, number>>(...)`. Typing the annotated handler's parameter (`Left: (e: Error) => …`) also works when the other handler takes an untyped parameter; on Option, List, Map and Stack, where `None` or `Empty` takes none, annotate that handler instead. The behavior hasn't changed; `Either.match`'s JSDoc, the feature matrix and the developer skill now say this.
