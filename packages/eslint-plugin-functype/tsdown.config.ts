@@ -7,6 +7,8 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 
 export default defineConfig({
   ...tsdown,
+  // src/oxlint.ts awaits at the top level, which ES2022 added. Every Node this package supports has it.
+  target: "es2022",
   external: [
     "eslint",
     "@typescript-eslint/eslint-plugin",

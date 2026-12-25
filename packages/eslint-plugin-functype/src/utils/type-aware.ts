@@ -11,9 +11,9 @@ import type { ASTNode } from "../types/ast"
  * takes no runtime dependency on `typescript`.
  */
 
-type TypeLike = object
+export type TypeLike = object
 
-type CheckerLike = {
+export type CheckerLike = {
   getTypeAtLocation(node: unknown): TypeLike
   getNonNullableType(type: TypeLike): TypeLike
   getPropertyOfType(type: TypeLike, name: string): unknown
@@ -31,7 +31,7 @@ type CheckerLike = {
   getApparentType?(type: TypeLike): TypeLike
 }
 
-type SignatureLike = {
+export type SignatureLike = {
   readonly parameters: ReadonlyArray<unknown>
   getDeclaration(): { readonly parameters?: ReadonlyArray<unknown> } | undefined
 }
@@ -47,7 +47,7 @@ const CONSUMED_COLLECTION_TYPES: ReadonlySet<string> = new Set([
   "ArrayLike",
 ])
 
-type TypedServices = {
+export type TypedServices = {
   readonly program: { getTypeChecker(): CheckerLike }
   readonly esTreeNodeToTSNodeMap: { get(node: unknown): unknown }
 }
@@ -203,6 +203,8 @@ export const containerInsideByType = (node: ASTNode, context: Rule.RuleContext):
     }
     if ((shape.getCallSignatures?.() ?? []).length > 0) return undefined
     if (checker.isArrayLikeType(type) || checker.isTupleType(type)) {
+      // `never` and `any` count as array-like but have no type arguments, and TypeScript 7.1 panics if asked for them.
+      if ((type as { readonly target?: unknown }).target === undefined) return undefined
       return checker
         .getTypeArguments(type)
         .map((element) => find(element, path === "" ? "[]" : `${path}[]`, depth + 1))
