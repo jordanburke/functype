@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+## 2.6.1 - 2026-12-25
+
 - **New: `eslint-plugin-functype` runs in Oxlint, type-aware rules included.** Load `{ "name": "functype", "specifier": "eslint-plugin-functype/oxlint" }` under `jsPlugins`. Oxlint gives JS plugins no type information, so this entry gets it from TypeScript 7.1's API, using the project's own `@typescript/native` or `typescript`. It needs TypeScript 7.1 or later; without it, Oxlint stops with an error that says so. The ESLint entry works as before, and `eslint` is now an optional peer dependency. Setup is in the plugin's README.
 
 ## 2.6.0 - 2026-12-03
