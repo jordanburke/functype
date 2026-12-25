@@ -22,14 +22,14 @@ There is one preset. The code it checks is written by coding agents, and an agen
 - **`error`:** every rule whose precision is measured on real code. A forgotten `.run()`, a dropped `Either` or a throw in render is the kind of mistake an agent makes and a reviewer misses.
 - **`off`:** `prefer-flatmap` and `prefer-do-notation`, whose precision is unmeasured. At `error` they would teach an agent to write `eslint-disable`. Each moves to `error` once it's measured.
 - **At a real boundary, mark it** rather than disable the rule: `@interop <reason>` or `invariant()` for a throw (see below), `Wire<T>` for a data shape.
-- **Type-aware rules:** `no-array-mutation`, `no-floating-io`, `no-floating-result`, `no-serialize-container`, `no-uncalled-method` and `no-container-mutation` need typescript-eslint's parser with `parserOptions.projectService`. Without it they report nothing. In Oxlint, use the `/oxlint` entry instead (see below).
+- **Type-aware rules:** `no-array-mutation`, `no-floating-io`, `no-floating-result`, `no-serialize-container`, `no-uncalled-method` and `no-container-mutation` need typescript-eslint's parser with `parserOptions.projectService`. Without it they report nothing. Others, such as `prefer-list` and `no-get-unsafe`, work without types and are more precise with them. In Oxlint, use the `/oxlint` entry instead (see below).
 - **Make sure the agent runs lint.** An error it never sees doesn't steer it, so put `eslint` in the check it runs before it's done, such as `pnpm validate`.
 
 In 1.x the plugin had three presets: `recommended` and `strict`, which warned on rules still being measured, and `agent`, which didn't. 2.0's `recommended` is 1.x's `agent`, and `strict` and `agent` are gone: a config that names one fails to load (ESLint reports an `Unexpected undefined config`), so update it to `recommended`.
 
 ## Oxlint and TypeScript 7
 
-The plugin runs in [Oxlint](https://oxc.rs) as well as ESLint, with every rule working, the type-aware ones included. ESLint isn't needed.
+The plugin runs in [Oxlint](https://oxc.rs) as well as ESLint, with every rule working, including those that use types. ESLint isn't needed.
 
 ```bash
 npm install -D eslint-plugin-functype oxlint typescript@^7.1.2
@@ -45,6 +45,8 @@ npm install -D eslint-plugin-functype oxlint typescript@^7.1.2
 - **Use the `/oxlint` entry.** Oxlint gives JS plugins no type information, so this entry asks TypeScript 7.1 for it. The plain `eslint-plugin-functype` specifier loads in Oxlint too, but there the type-aware rules report nothing or fall back to guessing.
 - **It needs TypeScript 7.1 or later,** the first version of 7 with an API. It loads the linted project's own copy: `@typescript/native` if there is one, else `typescript`. With neither, Oxlint stops with an error that says so. Oxlint's `--type-aware` flag is separate: it turns on Oxlint's built-in type-aware rules, not these.
 - **Keeping TypeScript 6 as `typescript`?** Install 7.1 beside it: `"@typescript/native": "npm:typescript@^7.1.2"`.
+- **Each file is typed by its nearest `tsconfig.json`, or a project that one references,** as in an editor. A file only another config includes, such as `tsconfig.test.json`, gets TypeScript's default options, so an import through a `paths` alias has no type and type-aware rules can miss a mistake there. Add that config to `references`.
+- **Some files get no types:** `.vue` and other files TypeScript doesn't open, and a file TypeScript crashes on, which prints a warning. TypeScript 7.1.2 crashes on a file no project includes when `tsconfig.json` has `"files": []`, such as a root `eslint.config.js`. Every rule still runs on these files, with what the syntax alone shows.
 - **List each rule you want.** Oxlint can't read this plugin's `recommended` preset, so copy the levels from the table below.
 - **Oxlint's JS plugins are in alpha,** so pin its version. In an editor, a change to one file reaches the types in another when that other file is next edited.
 

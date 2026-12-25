@@ -26,7 +26,7 @@ export const withTypes = (rule: Rule.RuleModule, typedFiles: TypedFiles): Rule.R
   ...rule,
   create: (context) => {
     const sourceCode = overriding(() => context.sourceCode, {
-      parserServices: () => typedFiles(context.filename, context.sourceCode.text),
+      parserServices: () => typedFiles(context.filename, context.sourceCode.text) ?? context.sourceCode.parserServices,
     })
     return rule.create(overriding(() => context, { sourceCode: () => sourceCode }))
   },

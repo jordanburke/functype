@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
@@ -25,7 +25,7 @@ afterAll(() => rm(state.dir, { recursive: true, force: true }))
 /** Whether the exported name in `text` is array-like, asked at that name's own position. */
 const isArray = (file: string, text: string, name: string): boolean => {
   const start = text.indexOf(`${name} =`)
-  const { program, esTreeNodeToTSNodeMap } = state.typedFiles!(join(state.dir, file), text)
+  const { program, esTreeNodeToTSNodeMap } = state.typedFiles!(join(state.dir, file), text)!
   const checker = program.getTypeChecker()
   const node = esTreeNodeToTSNodeMap.get({ type: "Identifier", name, range: [start, start + name.length] })
   expect(node).toBeDefined()
@@ -57,6 +57,69 @@ describe("openTypedFiles", () => {
     await writeFile(join(state.dir, "c.ts"), "export const c = 1\n")
     expect(isArray("b.ts", `// edited\n${usesC}`, "b")).toBe(false)
     expect(isArray("b.ts", b, "b")).toBe(true)
+  })
+})
+
+describe("openTypedFiles across projects", () => {
+  const write = async (files: Readonly<Record<string, string>>): Promise<string> => {
+    const dir = await mkdtemp(join(state.dir, "project-"))
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(dir, name)), { recursive: true })
+      await writeFile(join(dir, name), text)
+    }
+    return dir
+  }
+  const open = async (dir: string) => {
+    const warnings: string[] = []
+    const typedFiles = openTypedFiles(await loadNativeApi(import.meta.dirname), dir, (message) => {
+      warnings.push(message)
+    })
+    const types = async (name: string) => typedFiles(join(dir, name), await readFile(join(dir, name), "utf8"))
+    return { types, warnings }
+  }
+
+  it("keeps typing files after one TypeScript crashes on", async () => {
+    const dir = await write({
+      "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "./tsconfig.app.json" }] }),
+      "tsconfig.app.json": JSON.stringify({ compilerOptions: { composite: true, types: [] }, include: ["src"] }),
+      "src/one.ts": "export const one = 1\n",
+      "src/two.ts": "export const two = 2\n",
+      "root.config.ts": "export const root = 1\n",
+    })
+    const { types, warnings } = await open(dir)
+    expect(await types("src/one.ts")).toBeDefined()
+    expect(await types("root.config.ts")).toBeUndefined()
+    expect(await types("src/two.ts")).toBeDefined()
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("root.config.ts")
+  })
+
+  it("leaves a file TypeScript can't open without types, and says nothing", async () => {
+    const dir = await write({ "tsconfig.json": "{}", "a.vue": "let a\n", "a.ts": "export const a = 1\n" })
+    const { types, warnings } = await open(dir)
+    expect(await types("a.vue")).toBeUndefined()
+    expect(await types("a.ts")).toBeDefined()
+    expect(warnings).toEqual([])
+  })
+
+  it("checks a file with its own tsconfig when another project loaded it first", async () => {
+    const config = (paths: Readonly<Record<string, ReadonlyArray<string>>>) =>
+      JSON.stringify({ compilerOptions: { strict: true, types: [], paths }, include: ["src"] })
+    const dir = await write({
+      "a/tsconfig.json": config({ "#lib": ["./src/lib.ts"] }),
+      "a/src/lib.ts": "export const lib = [1]\n",
+      "a/src/uses.ts": 'import { lib } from "#lib"\nexport const uses = lib\n',
+      "b/tsconfig.json": config({ "@a": ["../a/src/uses.ts"] }),
+      "b/src/b.ts": 'import { uses } from "@a"\nexport const b = uses\n',
+    })
+    const { types } = await open(dir)
+    expect(await types("b/src/b.ts")).toBeDefined()
+    const services = (await types("a/src/uses.ts"))!
+    const start = 'import { lib } from "#lib"\nexport const '.length
+    const node = services.esTreeNodeToTSNodeMap.get({ type: "Identifier", name: "uses", range: [start, start + 4] })
+    const checker = services.program.getTypeChecker()
+    // Under b's options "#lib" doesn't resolve, and this would be `any`.
+    expect((checker.getTypeAtLocation(node) as { readonly flags: number }).flags & 1).toBe(0)
   })
 })
 
