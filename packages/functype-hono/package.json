@@ -46,7 +46,7 @@
     "functype": "workspace:^",
     "hono": "4.13.26",
     "ts-builds": "^5.0.0",
-    "tsdown": "^0.23.10",
+    "tsdown": "^0.23.12",
     "vitest": "^5.1.2"
   },
   "type": "module",
