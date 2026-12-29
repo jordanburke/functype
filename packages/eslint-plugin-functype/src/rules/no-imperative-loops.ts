@@ -2,6 +2,7 @@ import type { Rule } from "eslint"
 
 import type { ASTNode } from "../types/ast"
 import { containsAwait, containsYield } from "../utils/async-detection"
+import { isTestFile } from "../utils/test-file"
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -50,15 +51,7 @@ const rule: Rule.RuleModule = {
     const allowWhileLoops = options.allowWhileLoops || false
     const allowInTests = options.allowInTests !== false
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     function needsIndexAccess(node: ASTNode): boolean {
       if (!node.body || node.body.type !== "BlockStatement") return false
@@ -81,7 +74,7 @@ const rule: Rule.RuleModule = {
     return {
       ForStatement(node: ASTNode) {
         if (hasNoFunctionalEquivalent(node)) return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         // Allow traditional for loops if they need index access and option is set
         if (allowForIndexAccess && needsIndexAccess(node)) return
@@ -99,7 +92,7 @@ const rule: Rule.RuleModule = {
 
       ForInStatement(node: ASTNode) {
         if (hasNoFunctionalEquivalent(node)) return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         if (containsAwait(node.body)) {
           context.report({ node, messageId: "noAsyncLoop" })
@@ -114,7 +107,7 @@ const rule: Rule.RuleModule = {
 
       ForOfStatement(node: ASTNode) {
         if (hasNoFunctionalEquivalent(node)) return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         if (containsAwait(node.body)) {
           context.report({ node, messageId: "noAsyncLoop" })
@@ -130,7 +123,7 @@ const rule: Rule.RuleModule = {
       WhileStatement(node: ASTNode) {
         if (hasNoFunctionalEquivalent(node)) return
         if (allowWhileLoops) return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         context.report({
           node,
@@ -141,7 +134,7 @@ const rule: Rule.RuleModule = {
       DoWhileStatement(node: ASTNode) {
         if (hasNoFunctionalEquivalent(node)) return
         if (allowWhileLoops) return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         context.report({
           node,

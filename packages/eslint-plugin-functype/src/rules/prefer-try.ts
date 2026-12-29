@@ -4,6 +4,7 @@ import type { ASTNode } from "../types/ast"
 import { containsAwait } from "../utils/async-detection"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
 import { createImportFixer, hasFunctypeSymbol } from "../utils/import-fixer"
+import { isTestFile } from "../utils/test-file"
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -47,15 +48,7 @@ const rule: Rule.RuleModule = {
       allowInteropMarker && isInsideTaggedDeclaration(node, INTEROP_TAG, context.sourceCode)
     const allowThrowInTests = options.allowThrowInTests !== false
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     function isSimpleTryBody(node: ASTNode): boolean {
       return node.block?.body?.length === 1
@@ -90,7 +83,7 @@ const rule: Rule.RuleModule = {
         if (node.finalizer) return
 
         // Allow try/catch in test files
-        if (allowThrowInTests && isInTestFile()) return
+        if (allowThrowInTests && inTestFile) return
 
         // Allow try/catch that re-throws in the catch block (even with logging)
         if (node.handler && node.handler.body) {

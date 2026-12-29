@@ -2,6 +2,7 @@ import type { Rule } from "eslint"
 
 import type { ASTNode } from "../types/ast"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
+import { isTestFile } from "../utils/test-file"
 import { isExtractableByType } from "../utils/type-aware"
 
 const DEFAULT_UNSAFE_METHODS: readonly string[] = ["orThrow", "expect", "get", "getOrThrow", "unwrap"]
@@ -58,15 +59,7 @@ const rule: Rule.RuleModule = {
     const isChosenErrorThrow = (methodName: string, node: ASTNode): boolean =>
       methodName === "orThrow" && node.arguments.length > 0
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     function isMonadicType(node: ASTNode): boolean {
       // This is a simplified check - in a real implementation, you'd want
@@ -111,7 +104,7 @@ const rule: Rule.RuleModule = {
 
     return {
       CallExpression(node: ASTNode) {
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         if (node.callee.type !== "MemberExpression") return
 

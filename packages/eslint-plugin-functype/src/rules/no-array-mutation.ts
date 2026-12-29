@@ -3,6 +3,7 @@ import type { Rule } from "eslint"
 import type { ASTNode } from "../types/ast"
 import { isMutableArrayExpression } from "../utils/array-mutation"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
+import { isTestFile } from "../utils/test-file"
 
 /** Array methods that change the array they're called on. */
 const MUTATING_METHODS: ReadonlySet<string> = new Set([
@@ -79,16 +80,7 @@ const rule: Rule.RuleModule = {
     const allowInteropMarker = options.allowInteropMarker !== false
     const sourceCode = context.sourceCode
 
-    const isInTestFile = (): boolean => {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
-    if (allowInTests && isInTestFile()) return {}
+    if (allowInTests && isTestFile(context.filename)) return {}
 
     /** `@interop <reason>` on an enclosing declaration marks a host boundary that has to mutate. */
     const isExempt = (node: ASTNode): boolean =>
