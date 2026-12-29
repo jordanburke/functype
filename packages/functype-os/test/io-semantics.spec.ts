@@ -40,10 +40,10 @@ describe("functype-os async methods are lazy IO", () => {
 
   it("Process.exec doesn't start the command until run", async () => {
     const marker = path.join(tmpDir, "exec-marker")
-    const touch = Process.exec(`node -e "require('fs').writeFileSync('${marker}', '')"`)
+    const touch = Process.exec(`node -e "require('fs').writeFileSync('exec-marker', '')"`, { cwd: tmpDir })
     expect(fs.existsSync(marker)).toBe(false)
 
-    await touch.run()
+    expect((await touch.run()).isRight()).toBe(true)
     expect(fs.existsSync(marker)).toBe(true)
   })
 
