@@ -32,6 +32,22 @@ describe("IO.fromPromiseEither", () => {
     expect(calls).toEqual(["called"])
   })
 
+  it("lets an in-flight request stop when the run is cancelled", async () => {
+    const controller = new AbortController()
+    const seen: { signal?: AbortSignal } = {}
+    const running = IO.fromPromiseEither(
+      (signal) =>
+        new Promise<Either<string, number>>((_, reject) => {
+          seen.signal = signal
+          signal?.addEventListener("abort", () => reject(new Error("cancelled")))
+        }),
+    ).runExit({ signal: controller.signal })
+
+    controller.abort()
+    expect(seen.signal?.aborted).toBe(true)
+    expect((await running).isInterrupted()).toBe(true)
+  })
+
   it("a rejection is a defect by default, not an E", async () => {
     const exit = await IO.fromPromiseEither((): Promise<Either<string, number>> =>
       Promise.reject(new Error("crash")),

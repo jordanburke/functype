@@ -2234,7 +2234,8 @@ const IOCompanion = {
 
   /**
    * Lifts an async function that returns `Either<E, A>` into `IO<never, E, A>`, keeping `E` typed.
-   * The promise is not created until the IO is run.
+   * The promise is not created until the IO is run. As with `IO.async`, the function receives the
+   * run's abort signal when available. Pass it on to the request so cancellation stops the work.
    *
    * A Left becomes a failure in the E channel. A rejected promise is a defect by default (the function
    * is not expected to throw); pass `onReject` to map rejections into the error channel instead.
@@ -2248,10 +2249,10 @@ const IOCompanion = {
    * ```
    */
   fromPromiseEither: <E extends Type, A extends Type, E2 extends Type = never>(
-    f: () => PromiseLike<Either<E, A>>,
+    f: (signal?: AbortSignal) => PromiseLike<Either<E, A>>,
     onReject?: (error: unknown) => E2,
   ): IO<never, E | E2, A> => {
-    const lifted = IOCompanion.async(async () => f())
+    const lifted = IOCompanion.async(async (signal) => f(signal))
     const settled: IO<never, E2, Either<E, A>> = onReject
       ? lifted.mapError(onReject)
       : lifted.recoverWith((defect) => IOCompanion.die(defect))

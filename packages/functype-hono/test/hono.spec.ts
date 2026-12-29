@@ -1,13 +1,12 @@
 import type { IOType } from "functype"
 import { InterruptedError, IO } from "functype"
-import type { Context } from "hono"
-import { Hono } from "hono"
+import { Context, Hono } from "hono"
 import type { ClientResponse, InferResponseType } from "hono/client"
 import { hc } from "hono/client"
 import { validator } from "hono/validator"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
-import { respond } from "../src"
+import { respond, respondEither, withErrors } from "../src"
 import type { CallError, SuccessBody } from "../src/client"
 import { call } from "../src/client"
 
@@ -149,6 +148,70 @@ describe("respond", () => {
     )
     controller.abort()
     await expect(pending).rejects.toBeInstanceOf(InterruptedError)
+  })
+})
+
+describe("respondEither", () => {
+  const route = new Hono().get("/users/:id", (c) =>
+    respondEither(() => findUser(c.req.param("id")).run(), {
+      ok: (user) => c.json(user, 200),
+      err: (e) => failure(c, e),
+    }),
+  )
+
+  it("maps Right and Left to typed responses", async () => {
+    const rpc = hc<typeof route>("http://localhost")
+    type Get = (typeof rpc.users)[":id"]["$get"]
+    expectTypeOf<InferResponseType<Get, 200>>().toEqualTypeOf<User>()
+    expectTypeOf<InferResponseType<Get, 404>>().toEqualTypeOf<{ error: string; id: string }>()
+    const res = await route.request("/users/1")
+    expect(await res.json()).toEqual({ id: "1", name: "Ada" })
+    expect((await route.request("/users/2")).status).toBe(404)
+  })
+
+  const handlers = { ok: () => typed("ok"), err: () => typed("error") }
+
+  it("requires a thunk and skips it if already cancelled", async () => {
+    const service = vi.fn(() => findUser("1").run())
+    // @ts-expect-error a started promise cannot receive the run's signal
+    void (() => respondEither(service(), handlers))
+    await expect(respondEither(service, handlers, { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
+      InterruptedError,
+    )
+    expect(service).not.toHaveBeenCalled()
+  })
+
+  it("passes the signal to the service and rethrows a rejection", async () => {
+    const { signal } = new AbortController()
+    const defect = new Error("database on fire")
+    const service = vi.fn(() => Promise.reject(defect))
+    await expect(respondEither(service, handlers, { signal })).rejects.toBe(defect)
+    expect(service).toHaveBeenCalledWith(signal)
+  })
+})
+
+describe("withErrors", () => {
+  const reply = withErrors(async (c: Context, e: AppError) => failure(c, e))
+  const route = new Hono().get("/users/:id", (c) =>
+    reply(c, findUser(c.req.param("id")), async (user) => c.json(user, 200)),
+  )
+
+  it("keeps each status's body with async success and error handlers", async () => {
+    const rpc = hc<typeof route>("http://localhost")
+    type Get = (typeof rpc.users)[":id"]["$get"]
+    expectTypeOf<InferResponseType<Get, 200>>().toEqualTypeOf<User>()
+    expectTypeOf<InferResponseType<Get, 404>>().toEqualTypeOf<{ error: string; id: string }>()
+    expectTypeOf<InferResponseType<Get, 403>>().toEqualTypeOf<{ error: string }>()
+    expectTypeOf<InferResponseType<Get, 422>>().toEqualTypeOf<{ error: string; reason: string }>()
+    expect((await route.request("/users/1")).status).toBe(200)
+    const res = await route.request("/users/bad")
+    expect(await res.json()).toEqual({ error: "invalid", reason: "not a number" })
+  })
+
+  it("passes cancellation options through to respond", async () => {
+    const c = new Context(new Request("http://localhost"))
+    const result = withErrors(failure)(c, findUser("1"), (user) => c.json(user, 200), { signal: AbortSignal.abort() })
+    await expect(result).rejects.toBeInstanceOf(InterruptedError)
   })
 })
 

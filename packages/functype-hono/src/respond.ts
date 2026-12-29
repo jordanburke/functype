@@ -1,6 +1,6 @@
-import type { IOType } from "functype"
-import { InterruptedError } from "functype"
-import type { TypedResponse } from "hono"
+import type { Either, IOType } from "functype"
+import { InterruptedError, IO } from "functype"
+import type { Context, TypedResponse } from "hono"
 import type { StatusCode } from "hono/utils/http-status"
 
 /**
@@ -65,3 +65,28 @@ export const respond = async <E, A, ROk extends HonoResponse, RErr extends HonoR
     (defect) => Promise.reject(defect),
   )
 }
+
+/**
+ * Like {@link respond} for a service that returns a promise of an Either. Pass a function so the
+ * service starts inside the run and can forward its abort signal to the request.
+ * A Left goes to `err`. A rejected promise is rethrown as a defect.
+ */
+export const respondEither = <E, A, ROk extends HonoResponse, RErr extends HonoResponse>(
+  service: (signal?: AbortSignal) => PromiseLike<Either<E, A>>,
+  handlers: RespondHandlers<E, A, ROk, RErr>,
+  options?: RespondOptions,
+): Promise<ROk | RErr> => respond(IO.fromPromiseEither(service), handlers, options)
+
+/**
+ * Share one error mapper across routes. Each route supplies its own context, IO and success
+ * handler, keeping the response types of both handlers for Hono's RPC client.
+ */
+export const withErrors =
+  <C extends Context, E, RErr extends HonoResponse>(err: (c: C, error: E) => RErr | Promise<RErr>) =>
+  <A, ROk extends HonoResponse>(
+    c: C,
+    io: IOType<never, E, A>,
+    ok: RespondHandlers<E, A, ROk, RErr>["ok"],
+    options?: RespondOptions,
+  ): Promise<ROk | RErr> =>
+    respond(io, { ok, err: (error) => err(c, error) }, options)
