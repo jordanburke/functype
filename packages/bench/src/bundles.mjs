@@ -50,7 +50,8 @@ export const measureBundles = async (dists) => {
   for (const program of PROGRAMS) {
     const sizes = {}
     for (const [key, dist] of Object.entries(dists)) {
-      sizes[key] = await measure(program.functype.replace("{F}", `${dist}/index.js`))
+      // The path is a JavaScript string literal in the generated import. Escape Windows separators too.
+      sizes[key] = await measure(program.functype.replace('"{F}"', () => JSON.stringify(`${dist}/index.js`)))
     }
     sizes.effect = await measure(program.effect)
     out.push({
