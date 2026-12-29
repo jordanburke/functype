@@ -1,10 +1,12 @@
 "use client"
 
 import type {
+  DefinedInitialDataInfiniteOptions,
   InfiniteData,
   QueryFunctionContext,
   QueryKey,
   QueryMeta,
+  UndefinedInitialDataInfiniteOptions,
   UseInfiniteQueryResult,
 } from "@tanstack/react-query"
 import { useInfiniteQuery } from "@tanstack/react-query"
@@ -43,12 +45,13 @@ export type IOPageParamFunction<A, P> = (
 ) => OptionType<P>
 
 /**
- * The options `useInfiniteQuery` itself takes for these types. Read from the function rather than
- * from `UseInfiniteQueryOptions`, whose type parameters changed within v5.
+ * These two option types keep the same five parameters across React Query v5. The parameters of
+ * `UseInfiniteQueryOptions` changed, and since 5.108.9 some `useInfiniteQuery` overloads reserve
+ * the third slot for a marker, so instantiating the function type with `TData` there fails.
  */
-type InfiniteOptions<A, E, P, TData, TQueryKey extends QueryKey> = Parameters<
-  typeof useInfiniteQuery<A, IOQueryError<E>, TData, TQueryKey, StoredPageParam<P>>
->[0]
+type InfiniteOptions<A, E, P, TData, TQueryKey extends QueryKey> =
+  | DefinedInitialDataInfiniteOptions<A, IOQueryError<E>, TData, TQueryKey, StoredPageParam<P>>
+  | UndefinedInitialDataInfiniteOptions<A, IOQueryError<E>, TData, TQueryKey, StoredPageParam<P>>
 
 export type UseIOInfiniteQueryOptions<A, E, P, TData, TQueryKey extends QueryKey> = Omit<
   InfiniteOptions<A, E, P, TData, TQueryKey>,

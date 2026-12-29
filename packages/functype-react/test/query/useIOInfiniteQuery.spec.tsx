@@ -222,6 +222,17 @@ describe("useIOInfiniteQuery types", () => {
     >()
   })
 
+  it("accepts initial pages and infers the result of select", () => {
+    const initialData: InfiniteData<Page, string | null> = { pages: [{ items: ["a"], next: "b" }], pageParams: [null] }
+    const use = () =>
+      useIOInfiniteQuery(["t"], ({ pageParam }) => fetchPage(pageParam), {
+        getNextPageParam: nextOf,
+        initialData,
+        select: (data) => data.pages.flatMap((page) => page.items),
+      })
+    expectTypeOf<ReturnType<typeof use>["data"]>().toEqualTypeOf<string[] | undefined>()
+  })
+
   it("infers the page param from an annotated inline getNextPageParam", () => {
     const use = () =>
       useIOInfiniteQuery(["t"], ({ pageParam }) => fetchPage(pageParam), {
