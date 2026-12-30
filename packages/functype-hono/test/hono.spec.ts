@@ -7,6 +7,7 @@ import { createMiddleware } from "hono/factory"
 import { validator } from "hono/validator"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import type { HonoResponse, Responder } from "../src"
 import { createResponder, respond, respondEither } from "../src"
 import type { CallError, SuccessBody } from "../src/client"
 import { call } from "../src/client"
@@ -265,6 +266,18 @@ describe("createResponder", () => {
       api.respond(c, findUser(c.get("userId")), (user) => c.json(user, 200)),
     )
     expect((await app.request("/me")).status).toBe(200)
+  })
+
+  it("needs the mapper's error annotated and its context plain, as the README says", () => {
+    const loose = createResponder((c: Context, _e) => c.json({ error: "failed" }, 500))
+    expectTypeOf(loose).toExtend<Responder<Context, unknown, HonoResponse>>()
+    type AppEnv = { Variables: { requestId: string } }
+    const strict = createResponder((c: Context<AppEnv>, e: AppError) => failure(c, e))
+    const withUser = createMiddleware<{ Variables: { userId: string } }>(async (_c, next) => next())
+    new Hono<AppEnv>().get("/me", withUser, (c) =>
+      // @ts-expect-error the middleware's variables aren't in AppEnv
+      strict.respond(c, findUser("1"), (user) => c.json(user, 200)),
+    )
   })
 
   it("passes the options through, and the signal to the service", async () => {

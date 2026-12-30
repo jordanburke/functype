@@ -69,7 +69,8 @@ export const respond = async <E, A, ROk extends HonoResponse, RErr extends HonoR
 /**
  * Like {@link respond} for a service that returns a promise of an Either. Pass a function so the
  * service starts inside the run and can forward its abort signal to the request. A function whose
- * first parameter is something else would receive the signal in that slot, so wrap it: `() => load()`.
+ * first parameter is for something else but accepts any value, such as `unknown`, compiles and receives
+ * the signal there, so wrap it: `() => load()`.
  *
  * A Left goes to `err`. A rejected promise is rethrown as a defect.
  */

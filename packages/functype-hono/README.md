@@ -54,7 +54,7 @@ export const app = new Hono().get("/users/:id", (c) =>
 
 ### A service returning `Promise<Either>`
 
-Pass `respondEither` a function so it can start the request with the run's signal. A promise you have already started cannot receive that signal. If your function's first parameter is something else, wrap it: `() => load()`. A `Right` goes to `ok`, a `Left` to `err`, and a rejection reaches Hono like a throw in the handler.
+Pass `respondEither` a function so it can start the request with the run's signal. A promise you have already started cannot receive that signal. If your function's first parameter is for something else but accepts any value, such as `unknown`, it would receive the signal there, so wrap it: `() => load()`. A `Right` goes to `ok`, a `Left` to `err`, and a rejection reaches Hono like a throw in the handler.
 
 Update `functype` alongside `functype-hono` for cancellation. In `functype` through 2.6.1, `IO.fromPromiseEither` calls the function without a signal.
 
