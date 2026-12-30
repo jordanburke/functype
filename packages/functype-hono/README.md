@@ -44,11 +44,53 @@ export const app = new Hono().get("/users/:id", (c) =>
 ```
 
 - **Several steps, one response.** Compose them with `flatMap` or `IO.gen` before `respond`. A failure at any step goes to `err`, so a route needs no early returns.
-- **The client keeps every status.** The handler returns the union of what `ok` and `err` return. Hono's client then types each status's body: 200 gives `User`, 404 gives `{ error: string; id: string }`, 403 gives `{ error: string }`.
+- **The client keeps every status.** The handler returns the union of what `ok` and `err` return. Hono's client then types each status's body: 200 gives `User`, 404 gives `{ error: string; id: string }`, 403 gives `{ error: string }`. Chain the routes (`new Hono().get(…).post(…)`) and give the client the type of the result. Separate `app.get(…)` statements still give you typed error mapping, but their routes don't appear in `typeof app`.
 - **Responses must be typed.** `ok` and `err` must return Hono's typed responses: `c.json`, `c.text`, `c.body` or `c.redirect`. A plain `new Response(…)` would erase the types the client sees, so it doesn't compile. Nor do `c.html(…)` and `c.notFound()`, which return a plain `Response` in Hono; for a not-found, return `c.json({ error: "not found" }, 404)`.
 - **Defects go to `app.onError`.** A defect is rethrown as the original error, as a throw in a handler would be. Hono routes only `Error` instances to `app.onError`, so an `IO.die` with another value doesn't reach it, as a bare `throw "x"` wouldn't.
 - **Services come first.** `respond` takes an IO that needs nothing, so provide its services before it: `respond(program.provideService(Db.tag, db), …)`.
 - **Cancelling is opt-in.** Pass `{ signal: c.req.raw.signal }` as a third argument to cancel the IO when the request's signal aborts. A cancel then throws an `InterruptedError`. Whether that signal aborts when a client disconnects depends on the runtime adapter, so it isn't the default.
+
+### A service returning `Promise<Either>`
+
+Pass `respondEither` a function so it can start the request with the run's signal. A promise you have already started cannot receive that signal. A `Right` goes to `ok`, a `Left` to `err`, and a rejection reaches Hono like a throw in the handler.
+
+Update `functype` alongside `functype-hono` for cancellation. In `functype` through 2.6.1, `IO.fromPromiseEither` calls the function without a signal.
+
+```ts
+import type { Either } from "functype"
+import { respondEither } from "functype-hono"
+import { Hono } from "hono"
+
+declare const loadUser: (id: string, signal?: AbortSignal) => Promise<Either<string, { name: string }>>
+
+const users = new Hono().get("/users/:id", (c) =>
+  respondEither(
+    (signal) => loadUser(c.req.param("id"), signal),
+    { ok: (user) => c.json(user, 200), err: (id) => c.json({ missing: id }, 404) },
+    { signal: c.req.raw.signal },
+  ),
+)
+```
+
+For a plain `Either`, use `either.fold(err, ok)` directly.
+
+### One error mapper for several routes
+
+Bind an error mapper once with `withErrors`. Pass the context for each request, the IO, the success handler and optionally the same options as `respond`. Both handlers can be async.
+
+```ts
+import type { IOType } from "functype"
+import { withErrors } from "functype-hono"
+import type { Context } from "hono"
+import { Hono } from "hono"
+
+declare const findUser: (id: string) => IOType<never, string, { name: string }>
+
+const reply = withErrors((c: Context, id: string) => c.json({ missing: id }, 404))
+const routes = new Hono().get("/users/:id", (c) =>
+  reply(c, findUser(c.req.param("id")), (user) => c.json(user, 200), { signal: c.req.raw.signal }),
+)
+```
 
 ## Client: `call`
 

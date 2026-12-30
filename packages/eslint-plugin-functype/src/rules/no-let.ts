@@ -1,6 +1,7 @@
 import type { Rule } from "eslint"
 
 import type { ASTNode } from "../types/ast"
+import { isTestFile } from "../utils/test-file"
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -33,20 +34,12 @@ const rule: Rule.RuleModule = {
     const options = context.options[0] || {}
     const allowInTests = options.allowInTests !== false
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     return {
       VariableDeclaration(node: ASTNode) {
         if (node.kind !== "let") return
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         const declaredVars = context.sourceCode.getDeclaredVariables(node)
         const hasReassignment = declaredVars.some((variable: ASTNode) =>

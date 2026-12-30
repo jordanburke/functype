@@ -1,3 +1,5 @@
+import { join } from "node:path"
+
 import { afterAll, describe, expect, it } from "vitest"
 
 import { resolveTsconfig, scoreTypeCoverage } from "../../src/scorers/type-coverage"
@@ -16,7 +18,7 @@ describe("resolveTsconfig", () => {
   })
 
   it("walks up from a nested target to the nearest tsconfig", () => {
-    expect(resolveTsconfig(`${root}/nested/deep`)).toBe(`${root}/tsconfig.json`)
+    expect(resolveTsconfig(join(root, "nested", "deep"))).toBe(join(root, "tsconfig.json"))
   })
 })
 

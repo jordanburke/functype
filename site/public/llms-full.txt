@@ -2415,7 +2415,7 @@ const syncValue = sync.runSyncOrThrow(); // A - throws on error
 | `IO.async(async () => A)`             | Wrap async computation                                |
 | `IO.tryCatch(fn, onError)`            | Catch exceptions as typed errors                      |
 | `IO.tryPromise({ try, catch })`       | Convert a Promise to IO, mapping the rejection        |
-| `IO.fromPromiseEither(fn, onReject?)` | Lift `() => Promise<Either<E, A>>`, keeping `E` typed |
+| `IO.fromPromiseEither(fn, onReject?)` | Lift `(signal?) => PromiseLike<Either<E, A>>` into IO |
 | `IO.unit`                             | Effect that succeeds with void                        |
 | `IO.never()`                          | Effect that never completes until it is interrupted   |
 | `IO.sleep(ms)`                        | Wait `ms`; an interruption ends the wait at once      |

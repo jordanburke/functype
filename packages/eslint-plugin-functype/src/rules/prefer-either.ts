@@ -4,6 +4,7 @@ import type { ASTNode } from "../types/ast"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
 import { HOST_THROWS_SCHEMA, hostThrowsWith, isHostThrow } from "../utils/host-throws"
 import { createImportFixer, hasFunctypeSymbol } from "../utils/import-fixer"
+import { isTestFile } from "../utils/test-file"
 
 /** True iff any ancestor of `node` is a `CatchClause`. Pure tail recursion. */
 function insideCatchClause(node: ASTNode | null | undefined): boolean {
@@ -58,15 +59,7 @@ const rule: Rule.RuleModule = {
     // `throw redirect(…)` / `throw notFound()` from a router is the router's API, not an error (#445).
     const hostThrows = hostThrowsWith(options.hostThrows)
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     /** The nearest function the throw belongs to — a nested function owns its own throws. */
     function enclosingFunction(node: ASTNode): ASTNode | null {
@@ -104,7 +97,7 @@ const rule: Rule.RuleModule = {
         if (isExemptByMarker(node)) return
         if (isHostThrow(node.argument, hostThrows, context)) return
         // Allow throws in test files if configured
-        if (allowThrowInTests && isInTestFile()) return
+        if (allowThrowInTests && inTestFile) return
 
         // Allow re-throwing in catch blocks (common pattern)
         if (insideCatchClause(node)) return

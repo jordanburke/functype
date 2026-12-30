@@ -6,6 +6,7 @@ import { getFunctypeImportsLegacy, isAlreadyUsingFunctype } from "../utils/funct
 import { createImportFixer } from "../utils/import-fixer"
 import { annotatesMutatedBinding, isMutatedCollection, MAP_MUTATORS } from "../utils/mutable-collection"
 import { flowsIntoReadonlyContract } from "../utils/readonly-contract"
+import { isTestFile } from "../utils/test-file"
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -49,21 +50,13 @@ const rule: Rule.RuleModule = {
     // functype's Map is immutable and cannot express it (#324).
     const allowMutable = options.allowMutable !== false
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     const functypeImports = getFunctypeImportsLegacy(context)
 
     return {
       NewExpression(node: ASTNode) {
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         // The built-in, however it's spelled: bare `Map` that resolves to the global (functype's import
         // or a local shadow doesn't count, #350), or explicit `globalThis.Map` — the spelling the
@@ -148,7 +141,7 @@ const rule: Rule.RuleModule = {
       },
 
       TSTypeReference(node: ASTNode) {
-        if (allowInTests && isInTestFile()) return
+        if (allowInTests && inTestFile) return
 
         if (!node.typeName) return
 

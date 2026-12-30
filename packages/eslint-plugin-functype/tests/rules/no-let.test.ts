@@ -10,6 +10,16 @@ describe("no-let", () => {
         code: "const x = 1",
       },
       {
+        name: "a helper under a Windows test directory is exempt",
+        filename: "C:\\app\\test\\helpers.ts",
+        code: "let x = 1",
+      },
+      {
+        name: "a helper under a Windows tests directory is exempt",
+        filename: "C:\\app\\tests\\helpers.ts",
+        code: "let x = 1",
+      },
+      {
         name: "const destructuring is allowed",
         code: "const { a, b } = obj",
       },
@@ -19,6 +29,14 @@ describe("no-let", () => {
       },
     ],
     invalid: [
+      {
+        name: "allowInTests can be disabled on Windows",
+        filename: "C:\\app\\tests\\helpers.ts",
+        options: [{ allowInTests: false }],
+        code: "let x = 1",
+        errors: [{ messageId: "noLet" }],
+        output: "const x = 1",
+      },
       {
         name: "let without reassignment should autofix to const",
         code: "let x = 1",

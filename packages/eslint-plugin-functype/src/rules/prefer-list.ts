@@ -5,6 +5,7 @@ import { isMutableArrayExpression } from "../utils/array-mutation"
 import { descendants } from "../utils/ast-walk"
 import { getFunctypeImportsLegacy, isFunctypeCall } from "../utils/functype-detection"
 import { createImportFixer, hasFunctypeSymbol } from "../utils/import-fixer"
+import { isTestFile } from "../utils/test-file"
 import {
   flowsIntoArraySlot,
   flowsIntoMutableArraySlot,
@@ -298,15 +299,7 @@ const rule: Rule.RuleModule = {
     // Get functype imports if available (but still apply rule even without explicit import)
     const functypeImports = getFunctypeImportsLegacy(context)
 
-    function isInTestFile() {
-      const filename = context.filename
-      return (
-        /\.(test|spec)\.(ts|js|tsx|jsx)$/.test(filename) ||
-        filename.includes("__tests__") ||
-        filename.includes("/test/") ||
-        filename.includes("/tests/")
-      )
-    }
+    const inTestFile = isTestFile(context.filename)
 
     function findTypeParameter(node: ASTNode, sourceCode: typeof context.sourceCode): string | null {
       // Pure pre-order search: look at this node, then recursively at each
@@ -584,7 +577,7 @@ const rule: Rule.RuleModule = {
     return {
       TSArrayType(node: ASTNode) {
         if (isInsideWireType(node, wireTypes)) return
-        if (allowArraysInTests && isInTestFile()) return
+        if (allowArraysInTests && inTestFile) return
 
         // `readonly T[]` parses as TSTypeOperator(operator: "readonly") wrapping TSArrayType.
         // When the parent is that readonly wrapper, we treat the whole `readonly T[]` as
@@ -622,7 +615,7 @@ const rule: Rule.RuleModule = {
 
       TSTypeReference(node: ASTNode) {
         if (isInsideWireType(node, wireTypes)) return
-        if (allowArraysInTests && isInTestFile()) return
+        if (allowArraysInTests && inTestFile) return
 
         const sourceCode = context.sourceCode
 
@@ -652,7 +645,7 @@ const rule: Rule.RuleModule = {
       },
 
       ArrayExpression(node: ASTNode) {
-        if (allowArraysInTests && isInTestFile()) return
+        if (allowArraysInTests && inTestFile) return
         if (allowArrayLiterals) return
 
         // Only flag non-empty arrays to avoid noise

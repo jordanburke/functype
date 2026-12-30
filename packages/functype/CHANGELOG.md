@@ -6,6 +6,11 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **Fixed: `functype-react` type-checks with React Query 5.108.9.** `useIOInfiniteQuery` now reads its options from the public types for queries with and without initial data. Both keep the result type inferred from `select`.
+- **Fixed: `eslint-plugin-functype` recognizes `test` and `tests` directories on Windows.** Rules that allow exceptions in tests now respect those options for paths with either slash direction, including helpers without a `.test` or `.spec` suffix.
+- **Changed: `IO.fromPromiseEither` passes the run's abort signal to its function** (#669). Forward it with `IO.fromPromiseEither((signal) => save(row, signal))` so cancelling the run can stop the request. Zero-argument functions still work. If the function takes an unrelated optional argument, wrap it in `() => save()`.
+- **New in `functype-hono`** (#669). `respondEither` runs a function returning a promise of an `Either` with the request's signal. `withErrors(failure)` shares an error mapper across IO routes and keeps each status's body type for Hono's RPC client.
+
 ## 2.6.1 - 2026-12-25
 
 - **New: `eslint-plugin-functype` runs in Oxlint, type-aware rules included.** Load `{ "name": "functype", "specifier": "eslint-plugin-functype/oxlint" }` under `jsPlugins`. Oxlint gives JS plugins no type information, so this entry gets it from TypeScript 7.1's API, using the project's own `@typescript/native` or `typescript`. It needs TypeScript 7.1 or later; without it, Oxlint stops with an error that says so. The ESLint entry works as before, and `eslint` is now an optional peer dependency. Setup is in the plugin's README.

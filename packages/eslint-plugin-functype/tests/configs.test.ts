@@ -185,7 +185,7 @@ describe("eslint-config-functype's presets on their own", () => {
   const rulesByFile = (results: ReadonlyArray<ESLint.LintResult>): Record<string, ReadonlyArray<string | null>> =>
     Object.fromEntries(
       results.map((r) => [
-        path.relative(cwd, r.filePath),
+        path.relative(cwd, r.filePath).split(path.sep).join("/"),
         r.messages.map((m) => m.ruleId).filter((id) => id !== "prettier/prettier"),
       ]),
     )
