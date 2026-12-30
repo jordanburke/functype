@@ -1,2 +1,2 @@
-export type { HonoResponse, RespondHandlers, RespondOptions } from "./respond"
-export { respond, respondEither, withErrors } from "./respond"
+export type { HonoResponse, Responder, RespondHandlers, RespondOptions } from "./respond"
+export { createResponder, respond, respondEither } from "./respond"

@@ -68,7 +68,9 @@ export const respond = async <E, A, ROk extends HonoResponse, RErr extends HonoR
 
 /**
  * Like {@link respond} for a service that returns a promise of an Either. Pass a function so the
- * service starts inside the run and can forward its abort signal to the request.
+ * service starts inside the run and can forward its abort signal to the request. A function whose
+ * first parameter is something else would receive the signal in that slot, so wrap it: `() => load()`.
+ *
  * A Left goes to `err`. A rejected promise is rethrown as a defect.
  */
 export const respondEither = <E, A, ROk extends HonoResponse, RErr extends HonoResponse>(
@@ -77,16 +79,41 @@ export const respondEither = <E, A, ROk extends HonoResponse, RErr extends HonoR
   options?: RespondOptions,
 ): Promise<ROk | RErr> => respond(IO.fromPromiseEither(service), handlers, options)
 
-/**
- * Share one error mapper across routes. Each route supplies its own context, IO and success
- * handler, keeping the response types of both handlers for Hono's RPC client.
- */
-export const withErrors =
-  <C extends Context, E, RErr extends HonoResponse>(err: (c: C, error: E) => RErr | Promise<RErr>) =>
-  <A, ROk extends HonoResponse>(
+/** {@link respond} and {@link respondEither} with their error mapper already set. */
+export type Responder<C extends Context, E, RErr extends HonoResponse> = {
+  /** {@link respond}, given the request's context, the IO and the success handler. */
+  readonly respond: <A, ROk extends HonoResponse>(
     c: C,
     io: IOType<never, E, A>,
-    ok: RespondHandlers<E, A, ROk, RErr>["ok"],
+    ok: (value: A) => ROk | Promise<ROk>,
     options?: RespondOptions,
-  ): Promise<ROk | RErr> =>
-    respond(io, { ok, err: (error) => err(c, error) }, options)
+  ) => Promise<ROk | RErr>
+  /** {@link respondEither}, given the request's context, the service and the success handler. */
+  readonly respondEither: <A, ROk extends HonoResponse>(
+    c: C,
+    service: (signal?: AbortSignal) => PromiseLike<Either<E, A>>,
+    ok: (value: A) => ROk | Promise<ROk>,
+    options?: RespondOptions,
+  ) => Promise<ROk | RErr>
+}
+
+/**
+ * Shares one error mapper across routes. Each route passes its own context, work and success
+ * handler, and Hono's RPC client still sees each status's body.
+ *
+ * Annotate the mapper's error parameter: it sets which errors the routes may fail with. Without the
+ * annotation it is `unknown`, and a route with an error the mapper doesn't handle still compiles.
+ *
+ * @example
+ * ```ts
+ * const api = createResponder((c, e: AppError) => c.json({ error: e._tag }, 404))
+ *
+ * app.get("/users/:id", (c) => api.respond(c, findUser(c.req.param("id")), (user) => c.json(user, 200)))
+ * ```
+ */
+export const createResponder = <C extends Context, E, RErr extends HonoResponse>(
+  err: (c: C, error: E) => RErr | Promise<RErr>,
+): Responder<C, E, RErr> => ({
+  respond: (c, io, ok, options) => respond(io, { ok, err: (error) => err(c, error) }, options),
+  respondEither: (c, service, ok, options) => respondEither(service, { ok, err: (error) => err(c, error) }, options),
+})

@@ -2236,6 +2236,8 @@ const IOCompanion = {
    * Lifts an async function that returns `Either<E, A>` into `IO<never, E, A>`, keeping `E` typed.
    * The promise is not created until the IO is run. As with `IO.async`, the function receives the
    * run's abort signal when available. Pass it on to the request so cancellation stops the work.
+   * A function whose first parameter is something else (`(page = 1) => load(page)`) would receive
+   * the signal in that slot, so wrap it: `IO.fromPromiseEither(() => load())`.
    *
    * A Left becomes a failure in the E channel. A rejected promise is a defect by default (the function
    * is not expected to throw); pass `onReject` to map rejections into the error channel instead.
