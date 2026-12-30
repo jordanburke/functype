@@ -3,6 +3,8 @@
 [Hono](https://hono.dev) for [functype](https://functype.org), on both sides of the wire:
 
 - **`respond`** turns an `IO` into a Hono response. A success and each typed failure get their own typed response, so Hono's RPC client still sees every status's body.
+- **`respondEither`** does the same for a service that returns `Promise<Either>`.
+- **`createResponder`** shares one error mapper across routes.
 - **`call`** (from `functype-hono/client`) runs a Hono RPC client call as an `IO`. A 2xx gives its typed body, and anything else a typed error rather than a rejection.
 
 ```bash
@@ -52,7 +54,7 @@ export const app = new Hono().get("/users/:id", (c) =>
 
 ### A service returning `Promise<Either>`
 
-Pass `respondEither` a function so it can start the request with the run's signal. A promise you have already started cannot receive that signal. A `Right` goes to `ok`, a `Left` to `err`, and a rejection reaches Hono like a throw in the handler.
+Pass `respondEither` a function so it can start the request with the run's signal. A promise you have already started cannot receive that signal. If your function's first parameter is for something else but accepts any value, such as `unknown`, it would receive the signal there, so wrap it: `() => load()`. A `Right` goes to `ok`, a `Left` to `err`, and a rejection reaches Hono like a throw in the handler.
 
 Update `functype` alongside `functype-hono` for cancellation. In `functype` through 2.6.1, `IO.fromPromiseEither` calls the function without a signal.
 
@@ -76,21 +78,41 @@ For a plain `Either`, use `either.fold(err, ok)` directly.
 
 ### One error mapper for several routes
 
-Bind an error mapper once with `withErrors`. Pass the context for each request, the IO, the success handler and optionally the same options as `respond`. Both handlers can be async.
+`createResponder` takes the mapper once and returns `respond` and `respondEither` with it set. Each route passes its context, its work and its success handler:
 
 ```ts
-import type { IOType } from "functype"
-import { withErrors } from "functype-hono"
+import type { Either, IOType } from "functype"
+import { createResponder } from "functype-hono"
 import type { Context } from "hono"
 import { Hono } from "hono"
 
-declare const findUser: (id: string) => IOType<never, string, { name: string }>
+type User = { readonly id: string; readonly name: string }
+type AppError = { readonly _tag: "NotFound"; readonly id: string } | { readonly _tag: "Forbidden" }
 
-const reply = withErrors((c: Context, id: string) => c.json({ missing: id }, 404))
-const routes = new Hono().get("/users/:id", (c) =>
-  reply(c, findUser(c.req.param("id")), (user) => c.json(user, 200), { signal: c.req.raw.signal }),
-)
+declare const findUser: (id: string) => IOType<never, AppError, User>
+declare const loadUser: (id: string, signal?: AbortSignal) => Promise<Either<AppError, User>>
+
+const failure = (c: Context, e: AppError) =>
+  e._tag === "NotFound" ? c.json({ error: "not found", id: e.id }, 404) : c.json({ error: "forbidden" }, 403)
+
+const api = createResponder(failure)
+
+const routes = new Hono()
+  .get("/users/:id", (c) => api.respond(c, findUser(c.req.param("id")), (user) => c.json(user, 200)))
+  .get("/profiles/:id", (c) =>
+    api.respondEither(
+      c,
+      (signal) => loadUser(c.req.param("id"), signal),
+      (user) => c.json(user, 200),
+      { signal: c.req.raw.signal },
+    ),
+  )
 ```
+
+- **Annotate the mapper's error.** Its type sets which errors the routes may fail with, and a route with any other error doesn't compile. Without the annotation the type is `unknown`, so that check is lost.
+- **Type its context as plain `Context`.** `Context<AppEnv>` doesn't match a route whose middleware adds more variables.
+- **Handlers can be async.** Mark the mapper `async` if only some of its branches return a promise.
+- **One route needs its own mapping?** Use the plain `respond` or `respondEither` there.
 
 ## Client: `call`
 

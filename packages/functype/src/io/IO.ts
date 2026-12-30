@@ -2174,9 +2174,9 @@ const IOCompanion = {
    * receives the region's abort signal; pass it to `fetch` and the request stops when the run is
    * cancelled. Inside `race`, `timeout` or an `IO.all` with more than one effect in flight, it
    * always receives a signal, which aborts when the combinator stops it. Elsewhere it receives
-   * `undefined`. A function whose first parameter is
-   * something else (`(page = 1) => load(page)`) would receive the signal in that slot, so wrap
-   * it: `IO.async(() => load())`.
+   * `undefined`. A function whose first parameter
+   * is for something else but accepts any value (`(input?: unknown) => load(input)`) compiles and
+   * receives the signal there, so wrap it: `IO.async(() => load())`.
    */
   async: <A extends Type>(f: (signal?: AbortSignal) => Promise<A>): IO<never, unknown, A> =>
     createIO(unsafeCoerce({ _tag: "Async", thunk: f })),
@@ -2236,6 +2236,9 @@ const IOCompanion = {
    * Lifts an async function that returns `Either<E, A>` into `IO<never, E, A>`, keeping `E` typed.
    * The promise is not created until the IO is run. As with `IO.async`, the function receives the
    * run's abort signal when available. Pass it on to the request so cancellation stops the work.
+   * A function whose first parameter is for something else but accepts any value
+   * (`(input?: unknown) => load(input)`) compiles and receives the signal there, so wrap it:
+   * `IO.fromPromiseEither(() => load())`.
    *
    * A Left becomes a failure in the E channel. A rejected promise is a defect by default (the function
    * is not expected to throw); pass `onReject` to map rejections into the error channel instead.

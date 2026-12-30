@@ -3,10 +3,12 @@ import { InterruptedError, IO } from "functype"
 import { Context, Hono } from "hono"
 import type { ClientResponse, InferResponseType } from "hono/client"
 import { hc } from "hono/client"
+import { createMiddleware } from "hono/factory"
 import { validator } from "hono/validator"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
-import { respond, respondEither, withErrors } from "../src"
+import type { HonoResponse, Responder } from "../src"
+import { createResponder, respond, respondEither } from "../src"
 import type { CallError, SuccessBody } from "../src/client"
 import { call } from "../src/client"
 
@@ -190,28 +192,109 @@ describe("respondEither", () => {
   })
 })
 
-describe("withErrors", () => {
-  const reply = withErrors(async (c: Context, e: AppError) => failure(c, e))
-  const route = new Hono().get("/users/:id", (c) =>
-    reply(c, findUser(c.req.param("id")), async (user) => c.json(user, 200)),
-  )
+describe("createResponder", () => {
+  const api = createResponder(async (c: Context, e: AppError) => failure(c, e))
+  const route = new Hono()
+    .get("/users/:id", (c) => api.respond(c, findUser(c.req.param("id")), async (user) => c.json(user, 200)))
+    .get("/either/:id", (c) =>
+      api.respondEither(
+        c,
+        () => findUser(c.req.param("id")).run(),
+        async (user) => c.json(user, 200),
+      ),
+    )
 
-  it("keeps each status's body with async success and error handlers", async () => {
+  it("keeps each status's body for both kinds of work", async () => {
     const rpc = hc<typeof route>("http://localhost")
-    type Get = (typeof rpc.users)[":id"]["$get"]
-    expectTypeOf<InferResponseType<Get, 200>>().toEqualTypeOf<User>()
-    expectTypeOf<InferResponseType<Get, 404>>().toEqualTypeOf<{ error: string; id: string }>()
-    expectTypeOf<InferResponseType<Get, 403>>().toEqualTypeOf<{ error: string }>()
-    expectTypeOf<InferResponseType<Get, 422>>().toEqualTypeOf<{ error: string; reason: string }>()
-    expect((await route.request("/users/1")).status).toBe(200)
-    const res = await route.request("/users/bad")
-    expect(await res.json()).toEqual({ error: "invalid", reason: "not a number" })
+    type FromIO = (typeof rpc.users)[":id"]["$get"]
+    type FromEither = (typeof rpc.either)[":id"]["$get"]
+    expectTypeOf<InferResponseType<FromIO, 200>>().toEqualTypeOf<User>()
+    expectTypeOf<InferResponseType<FromIO, 404>>().toEqualTypeOf<{ error: string; id: string }>()
+    expectTypeOf<InferResponseType<FromIO, 403>>().toEqualTypeOf<{ error: string }>()
+    expectTypeOf<InferResponseType<FromIO, 422>>().toEqualTypeOf<{ error: string; reason: string }>()
+    expectTypeOf<InferResponseType<FromEither, 200>>().toEqualTypeOf<User>()
+    expectTypeOf<InferResponseType<FromEither, 422>>().toEqualTypeOf<{ error: string; reason: string }>()
+    for (const path of ["users", "either"]) {
+      expect((await route.request(`/${path}/1`)).status).toBe(200)
+      const res = await route.request(`/${path}/bad`)
+      expect(res.status).toBe(422)
+      expect(await res.json()).toEqual({ error: "invalid", reason: "not a number" })
+    }
   })
 
-  it("passes cancellation options through to respond", async () => {
-    const c = new Context(new Request("http://localhost"))
-    const result = withErrors(failure)(c, findUser("1"), (user) => c.json(user, 200), { signal: AbortSignal.abort() })
-    await expect(result).rejects.toBeInstanceOf(InterruptedError)
+  const context = () => new Context(new Request("http://localhost"))
+
+  it("accepts work with fewer errors than the mapper handles, and rejects others", async () => {
+    const c = context()
+    const { respond: reply } = createResponder((c, e: AppError) => failure(c, e))
+    const forbidden: IOType<never, { readonly _tag: "Forbidden" }, User> = IO.fail({ _tag: "Forbidden" })
+    expect((await reply(c, forbidden, (user) => c.json(user, 200))).status).toBe(403)
+    const unmapped: IOType<never, { readonly _tag: "Timeout" }, User> = IO.fail({ _tag: "Timeout" })
+    // @ts-expect-error the mapper doesn't handle Timeout
+    void (() => reply(c, unmapped, (user) => c.json(user, 200)))
+    expect(
+      (
+        await api.respondEither(
+          c,
+          () => forbidden.run(),
+          (user) => c.json(user, 200),
+        )
+      ).status,
+    ).toBe(403)
+    const timeout = () => unmapped.run()
+    // @ts-expect-error the mapper doesn't handle Timeout
+    void (() => api.respondEither(c, timeout, (user) => c.json(user, 200)))
+  })
+
+  it("rejects a plain Response, which would erase the client's types", () => {
+    const c = context()
+    // @ts-expect-error ok must return a typed response
+    void (() => api.respond(c, findUser("1"), () => new Response("x")))
+    const service = () => findUser("1").run()
+    // @ts-expect-error ok must return a typed response
+    void (() => api.respondEither(c, service, () => new Response("x")))
+    // @ts-expect-error the mapper must return a typed response
+    void (() => createResponder((_c: Context, _e: AppError) => new Response("x")))
+  })
+
+  it("takes a plain Context mapper on routes whose middleware adds variables", async () => {
+    const withUser = createMiddleware<{ Variables: { userId: string } }>(async (c, next) => {
+      c.set("userId", "1")
+      await next()
+    })
+    const app = new Hono<{ Variables: { requestId: string } }>().get("/me", withUser, (c) =>
+      api.respond(c, findUser(c.get("userId")), (user) => c.json(user, 200)),
+    )
+    expect((await app.request("/me")).status).toBe(200)
+  })
+
+  it("needs the mapper's error annotated and its context plain, as the README says", () => {
+    const loose = createResponder((c: Context, _e) => c.json({ error: "failed" }, 500))
+    expectTypeOf(loose).toExtend<Responder<Context, unknown, HonoResponse>>()
+    type AppEnv = { Variables: { requestId: string } }
+    const strict = createResponder((c: Context<AppEnv>, e: AppError) => failure(c, e))
+    const withUser = createMiddleware<{ Variables: { userId: string } }>(async (_c, next) => next())
+    new Hono<AppEnv>().get("/me", withUser, (c) =>
+      // @ts-expect-error the middleware's variables aren't in AppEnv
+      strict.respond(c, findUser("1"), (user) => c.json(user, 200)),
+    )
+  })
+
+  it("passes the options through, and the signal to the service", async () => {
+    const c = context()
+    const aborted = { signal: AbortSignal.abort() }
+    await expect(api.respond(c, findUser("1"), (user) => c.json(user, 200), aborted)).rejects.toBeInstanceOf(
+      InterruptedError,
+    )
+    const skipped = vi.fn(() => findUser("1").run())
+    await expect(api.respondEither(c, skipped, (user) => c.json(user, 200), aborted)).rejects.toBeInstanceOf(
+      InterruptedError,
+    )
+    expect(skipped).not.toHaveBeenCalled()
+    const { signal } = new AbortController()
+    const service = vi.fn((_signal?: AbortSignal) => findUser("1").run())
+    await api.respondEither(c, service, (user) => c.json(user, 200), { signal })
+    expect(service).toHaveBeenCalledWith(signal)
   })
 })
 
