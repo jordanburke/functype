@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
+import { List } from "@/list"
 import { Obj } from "@/obj"
 import { None } from "@/option"
 
@@ -325,6 +326,39 @@ describe("Obj", () => {
       const result = Obj({ a: 1, b: 2, c: 3 }).set("a", 10).assign({ b: 20 }).omit("c").value()
 
       expect(result).toEqual({ a: 10, b: 20 })
+    })
+  })
+
+  describe("fromKeys", () => {
+    it("builds a complete record from literal keys", () => {
+      const counts = Obj.fromKeys(["todo", "done"], (key, index) => `${key}${index}`)
+      expect(counts.value()).toEqual({ todo: "todo0", done: "done1" })
+      expectTypeOf(counts.value()).toEqualTypeOf<Record<"todo" | "done", string>>()
+    })
+
+    it("takes any iterable of keys", () => {
+      const states = ["a", "b"] as const
+      const fromList = Obj.fromKeys(List(states), () => 0)
+      expect(fromList.value()).toEqual({ a: 0, b: 0 })
+      expectTypeOf(fromList.value()).toEqualTypeOf<Record<"a" | "b", number>>()
+      expect(Obj.fromKeys(new globalThis.Set(states), () => 1).value()).toEqual({ a: 1, b: 1 })
+    })
+
+    it("types plain string keys as a Record of strings", () => {
+      const keys: string[] = []
+      const obj = Obj.fromKeys(keys, () => 0)
+      expect(obj.isEmpty).toBe(true)
+      expectTypeOf(obj.value()).toEqualTypeOf<Record<string, number>>()
+    })
+
+    it("keeps the last value of a repeated key", () => {
+      expect(Obj.fromKeys(["a", "a"], (_key, index) => index).value()).toEqual({ a: 1 })
+    })
+
+    it("makes __proto__ an ordinary key", () => {
+      const value = Obj.fromKeys(["__proto__"], () => ({ admin: true })).value()
+      expect(Object.keys(value)).toEqual(["__proto__"])
+      expect(Object.getPrototypeOf(value)).toBe(Object.prototype)
     })
   })
 })

@@ -48,6 +48,7 @@ Install with `npm install functype`. Every type listed below is also available f
 
 ## Validation
 
+- [Tagged](https://functype.org/reference.md#tagged): Constructor and type guard for a tagged plain object, such as a typed error, with no class. Works with IO.catchTag.
 - [TypedError](https://functype.org/reference.md#typederror): Code-tagged structured error ADT (extends Throwable); TypedError.validation(...) feeds accumulating validation.
 - [Validation](https://functype.org/reference.md#validation): Error-accumulating validation (functype's Validated role) — FormValidation<T> collects all field errors, not fail-fast.
 

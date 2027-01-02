@@ -249,6 +249,7 @@ const NOT_VALUES: Readonly<Record<string, string>> = {
   Cond: "a builder, used mid-chain and not kept",
   Match: "a builder, used mid-chain and not kept",
   HttpError: "builds records with no methods, so there's nothing to share",
+  Tagged: "builds records with no methods, so there's nothing to share",
   HttpErrors: "builds records with no methods, so there's nothing to share",
   TestClock: "a test service, provided through Context; not a value code compares",
   TestContext: "builds the test service's Context",

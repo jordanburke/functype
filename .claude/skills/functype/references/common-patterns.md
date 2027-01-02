@@ -383,7 +383,7 @@ const firstTenEvens = naturals
   .toArray() // [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]
 ```
 
-`LazyList.unfold(seed, f)` replaces a `while` loop that carries a state: `f` returns `Some([element, nextState])`, or `None` to end.
+`LazyList.unfold(seed, f)` replaces a `while` loop that carries a state: `f` returns `Some([element, nextState])`, or `None` to end. Write `Option(done ? undefined : [element, nextState])`: a bare `None()` in a ternary doesn't compile here.
 
 ```typescript
 import { LazyList, Option } from "functype"
@@ -523,6 +523,18 @@ const fetchData = IO.tryPromise({
 const result = fetchData
   .catchTag("NetworkError", (e) => IO.succeed(fallbackData))
   .catchTag("ParseError", (e) => IO.succeed(defaultValue))
+```
+
+`Tagged` makes a tagged error without a class: a plain object, with a constructor and a type guard.
+
+```typescript
+import { IO, Tagged } from "functype"
+
+type NotFound = { readonly _tag: "NotFound"; readonly id: string }
+const NotFound = Tagged<NotFound>("NotFound")
+
+const find = (id: string): IO<never, NotFound, string> => IO.fail(NotFound({ id }))
+const name = find("7").catchTag(NotFound.tag, (e) => IO.succeed(`guest ${e.id}`))
 ```
 
 ### Resource Management with Bracket

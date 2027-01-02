@@ -73,6 +73,11 @@ export interface OptionBase<out T extends Type>
    */
   map<U extends Type>(f: (value: T) => U): Option<U>
   /**
+   * Runs \`f\` with the value of a Some, for its side effect, and returns this Option. On None, \`f\`
+   * doesn't run. A throw in \`f\` escapes, as with \`Either.tap\`.
+   */
+  tap(f: (value: T) => void): Option<T>
+  /**
    * Applies a wrapped function to a wrapped value (Applicative pattern)
    * @param ff - An Option containing a function from T to U
    * @returns A new Option containing the result of applying the function
@@ -410,6 +415,25 @@ export interface TryBase<out T>
    * @returns The result of applying the matching handler function
    */
   match<R, S = R>(patterns: { Success: (value: T) => R | Sibling<S>; Failure: (error: Error) => S | Sibling<R> }): R | S
+  /**
+   * Runs \`f\` with the value of a Success, for its side effect, and returns this Try. On a Failure, \`f\`
+   * doesn't run. If \`f\` throws, the result is a Failure with that error, as with \`map\`.
+   */
+  tap(f: (value: T) => void): Try<T>
+  /**
+   * Runs \`f\` with the error of a Failure, for its side effect, and returns this Try. On a Success, \`f\`
+   * doesn't run. If \`f\` throws, its error replaces the original one, as a failed release does in
+   * \`IO.bracket\`.
+   * @example
+   * // Clean up after a failure, then throw the original error
+   * Try(() => fill(file)).tapError(() => remove(file)).orThrow()
+   */
+  tapError(f: (error: Error) => void): Try<T>
+  /**
+   * Replaces the error of a Failure with the one \`f\` returns. A Success passes unchanged. If \`f\`
+   * throws, the result is a Failure with that error.
+   */
+  mapError(f: (error: Error) => Error): Try<T>
   /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is \`Try<T | U>\`, matching
@@ -1015,6 +1039,15 @@ export interface InterruptedExitOf<E extends Type, A extends Type> extends ExitB
   extends Foldable<T[number]>, Pipe<Tuple<T>>, Serializable<Tuple<T>>, Typeable<"Tuple"> {
   readonly [Symbol.toStringTag]: string
   get<K extends number>(index: K): T[K]
+
+  /**
+   * Returns a new Tuple with the element at \`index\` replaced, which may change that position's type.
+   * Named after the native \`Array.prototype.with\`, but a negative index is not allowed.
+   * @throws RangeError if \`index\` is not a position in this Tuple
+   * @example
+   * Tuple.of("x", 10, true).with(1, "ten") // Tuple<[string, string, boolean]>
+   */
+  with<K extends IndexOf<T>, V extends Type>(index: K, value: V): Tuple<With<T, K, V>>
 
   fold<B>(initial: B, fn: (acc: B, a: T[number]) => B): B
 

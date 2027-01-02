@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Try } from "@/try"
 
@@ -442,6 +442,58 @@ describe("Try", () => {
         return Try.success(i)
       })
       expect(indices).toEqual([0, 1, 2])
+    })
+  })
+
+  describe("tap, tapError and mapError", () => {
+    const boom = new Error("boom")
+    const success = Try(() => 1)
+    const failure = Try<number>(() => {
+      throw boom
+    })
+
+    it("tap runs on a Success only, and returns the same Try", () => {
+      const f = vi.fn()
+      expect(success.tap(f)).toBe(success)
+      expect(failure.tap(f)).toBe(failure)
+      expect(f.mock.calls).toEqual([[1]])
+    })
+
+    it("tapError runs on a Failure only, and returns the same Try", () => {
+      const f = vi.fn()
+      expect(success.tapError(f)).toBe(success)
+      expect(failure.tapError(f)).toBe(failure)
+      expect(f.mock.calls).toEqual([[boom]])
+    })
+
+    it("mapError replaces the error of a Failure only", () => {
+      const f = vi.fn((e: Error) => new Error(`load: ${e.message}`, { cause: e }))
+      expect(success.mapError(f)).toBe(success)
+      const mapped = failure.mapError(f)
+      expect(mapped.error?.message).toBe("load: boom")
+      expect(mapped.error?.cause).toBe(boom)
+      expect(f).toHaveBeenCalledTimes(1)
+    })
+
+    it("turn a throw in the callback into a Failure", () => {
+      const other = new Error("other")
+      const fail = () => {
+        throw other
+      }
+      expect(success.tap(fail).error).toBe(other)
+      expect(failure.tapError(fail).error).toBe(other)
+      expect(failure.mapError(fail).error).toBe(other)
+      const text = success.tap(() => {
+        throw "text"
+      }).error
+      expect(text).toBeInstanceOf(Error)
+      expect(text?.message).toBe("text")
+    })
+
+    it("cleans up after a failure, then throws the original error", () => {
+      const cleanup = vi.fn()
+      expect(() => failure.tapError(cleanup).orThrow()).toThrow(boom)
+      expect(cleanup).toHaveBeenCalledTimes(1)
     })
   })
 })

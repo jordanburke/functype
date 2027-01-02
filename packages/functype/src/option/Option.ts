@@ -90,6 +90,11 @@ export interface OptionBase<out T extends Type>
    */
   map<U extends Type>(f: (value: T) => U): Option<U>
   /**
+   * Runs `f` with the value of a Some, for its side effect, and returns this Option. On None, `f`
+   * doesn't run. A throw in `f` escapes, as with `Either.tap`.
+   */
+  tap(f: (value: T) => void): Option<T>
+  /**
    * Applies a wrapped function to a wrapped value (Applicative pattern)
    * @param ff - An Option containing a function from T to U
    * @returns A new Option containing the result of applying the function
@@ -258,6 +263,10 @@ const SomeProto = define<SomeOf<A>>()("Some", {
   map(f) {
     return Some(f(this.value))
   },
+  tap(f) {
+    f(this.value)
+    return this
+  },
   ap(ff) {
     return ff._tag === "Some" && ff.value ? Some(ff.value(this.value)) : NONE
   },
@@ -381,6 +390,9 @@ const NoneProto = define<NoneOf<A>>()("None", {
     return undefined
   },
   map() {
+    return NONE
+  },
+  tap() {
     return NONE
   },
   ap() {

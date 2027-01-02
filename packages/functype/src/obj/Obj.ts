@@ -438,6 +438,24 @@ const ObjCompanion = {
   empty: <T extends Record<string, Type>>(): Obj<T> => wrap({} as T),
 
   /**
+   * Builds an Obj with one entry per key, each value made by `f`. The keys keep their literal types, so
+   * the result is a complete record with no cast. If a key repeats, the last value wins.
+   *
+   * The record type covers every key the element type allows. A list typed `("a" | "b")[]` that holds
+   * only `"a"` still has `b` in its type, so pass the full list, or read with `get`, which returns `None`.
+   * @param keys - The keys: an array, a List, a Set, or any other iterable
+   * @param f - Makes the value for a key
+   * @returns A new Obj instance
+   * @example
+   * Obj.fromKeys(["todo", "doing", "done"], () => 0).value() // Record<"todo" | "doing" | "done", number>
+   */
+  fromKeys: <const K extends string, V extends Type>(
+    keys: Iterable<K>,
+    f: (key: K, index: number) => V,
+  ): Obj<Record<K, V>> =>
+    wrap(Object.fromEntries(Array.from(keys, (key, index) => [key, f(key, index)])) as Record<K, V>),
+
+  /**
    * Deserializes an Obj from a JSON string.
    * @param json - The JSON string to parse
    * @returns A new Obj instance

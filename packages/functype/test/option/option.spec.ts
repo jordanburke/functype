@@ -454,4 +454,21 @@ describe("Option", () => {
       expect(left._tag).toBe("Missing")
     })
   })
+
+  describe("tap", () => {
+    it("runs on a Some only, and returns the same Option", () => {
+      const f = vi.fn()
+      expect(something.tap(f)).toBe(something)
+      expect(nothing.tap(f)).toBe(nothing)
+      expect(f.mock.calls).toEqual([["hello"]])
+    })
+
+    it("lets a throw escape, as Either.tap does", () => {
+      expect(() =>
+        something.tap(() => {
+          throw new Error("boom")
+        }),
+      ).toThrow("boom")
+    })
+  })
 })

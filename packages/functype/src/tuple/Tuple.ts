@@ -7,10 +7,34 @@ import { createSerializer } from "@/serialization"
 import type { Typeable } from "@/typeable/Typeable"
 import type { Type } from "@/types"
 
+/** The positions of `T`: `0 | 1` for a pair, `number` for an array of unknown length. */
+type IndexOf<T extends Type[]> = number extends T["length"]
+  ? number
+  : { [I in keyof T]: I extends `${infer N extends number}` ? N : never }[number]
+
+/**
+ * `T` with the element at `K` replaced by `V`. Where the types can't tell which element that is, because
+ * `K` is several positions or `T` has no fixed length, each one it could be may hold either.
+ */
+type With<T extends Type[], K extends number, V> = number extends K | T["length"]
+  ? { [I in keyof T]: T[I] | V }
+  : { [I in keyof T]: I extends `${K}` ? (IsUnion<K> extends true ? T[I] | V : V) : T[I] }
+
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
+
 export interface Tuple<out T extends Type[]>
   extends Foldable<T[number]>, Pipe<Tuple<T>>, Serializable<Tuple<T>>, Typeable<"Tuple"> {
   readonly [Symbol.toStringTag]: string
   get<K extends number>(index: K): T[K]
+
+  /**
+   * Returns a new Tuple with the element at `index` replaced, which may change that position's type.
+   * Named after the native `Array.prototype.with`, but a negative index is not allowed.
+   * @throws RangeError if `index` is not a position in this Tuple
+   * @example
+   * Tuple.of("x", 10, true).with(1, "ten") // Tuple<[string, string, boolean]>
+   */
+  with<K extends IndexOf<T>, V extends Type>(index: K, value: V): Tuple<With<T, K, V>>
 
   fold<B>(initial: B, fn: (acc: B, a: T[number]) => B): B
 
@@ -46,6 +70,15 @@ const TupleProto = define<TupleOf<A[]>, "_tag" | "value">()("Tuple", {
 
   get(index) {
     return this.value[index]
+  },
+
+  with<K extends number, V extends Type>(index: K, value: V): Tuple<With<A[], K, V>> {
+    if (!Number.isInteger(index) || index < 0 || index >= this.value.length) {
+      throw new RangeError(`Tuple.with: no element at index ${index} in a Tuple of length ${this.value.length}`)
+    }
+    const copy: Type[] = this.value.slice()
+    copy[index] = value
+    return TupleObject(copy as With<A[], K, V>)
   },
 
   map(f) {

@@ -381,6 +381,11 @@ defect, so it throws too.
 // Catch specific errors by their _tag
 taggedIO.catchTag("NotFound", () => IO.succeed(null));
 
+// Tagged makes the constructor and the type guard, with no class
+type Missing = { readonly _tag: "Missing"; readonly id: string };
+const Missing = Tagged<Missing>("Missing");
+IO.fail(Missing({ id: "7" })).catchTag(Missing.tag, (e) => IO.succeed(e.id));
+
 // Fold over success/failure
 io.fold(
   (error) => `Failed: ${error}`,

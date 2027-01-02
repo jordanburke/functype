@@ -142,7 +142,7 @@ const result = Do(function* () {
 
 ## LazyList
 
-`LazyList` has the same operations, run only as elements are pulled, so it can be infinite.
+`LazyList` runs `map`, `flatMap`, `filter`, `take`, `drop`, `zip`, `concat` and `distinct` only as elements are pulled, so it can be infinite.
 
 ```typescript
 import { LazyList, Option } from "functype";
@@ -155,6 +155,8 @@ LazyList.iterate(0, (n) => n + 1)
 // From a state: Some([element, nextState]) to go on, None to end
 LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined)).toArray(); // [1, 2, 4, 8, 16, 32, 64]
 ```
+
+In `unfold`, a bare `None()` has no element type and doesn't compile. Use `Option(...)` as above, or `None<never>()`.
 
 Nothing is cached: each traversal starts again from the source and runs the callbacks again. Call `toList()` to keep the result.
 

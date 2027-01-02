@@ -93,16 +93,42 @@ const result = Try(() => readConfig())
   .flatMap((db) => Try(() => db.query("SELECT * FROM users")))
   .recover(() => []); // Return empty array on any failure
 
-// Transform errors: Try has no mapFailure, so recover into a new Failure
-Try(() => riskyCall()).recoverWith((err) =>
-  Try.failure(new CustomError(err.message)),
-);
+// Transform errors
+Try(() => riskyCall()).mapError((err) => new CustomError(err.message));
 
 // Filter with predicate
 Try(() => parseInt(input)).filterOrElse(
   (n) => n > 0,
   () => new Error("Must be positive"),
 );
+```
+
+## Side Effects and Cleanup
+
+`tap` runs on a Success and `tapError` on a Failure. Both return the same Try. If the callback throws, that error becomes the Failure.
+
+```typescript
+// Clean up after a failure only, then throw the original error
+Try(() => riskyCall())
+  .tapError((error) => console.error(error.message))
+  .orThrow();
+```
+
+For cleanup that runs on success too, use `IO.bracket` with `runSync()`. It rethrows whatever `use` threw:
+
+```typescript
+import { IO } from "functype/io";
+
+declare const open: () => {
+  readonly read: () => string;
+  readonly close: () => void;
+};
+
+const text = IO.bracket(
+  IO.sync(() => open()),
+  (file) => IO.sync(() => file.read()),
+  (file) => IO.sync(() => file.close()),
+).runSync();
 ```
 
 ## Do-Notation
