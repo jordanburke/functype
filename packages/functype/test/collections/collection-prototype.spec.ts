@@ -28,7 +28,7 @@ describe("each collection's shape", () => {
     ["List()", List(), ["_tag", "value"]],
     ["Set", Set([1, 2]), ["_tag", "value"]],
     ["Map", Map([["a", 1]]), ["_tag", "value"]],
-    ["Stack", Stack([1, 2]), ["_tag", "value"]],
+    ["Stack", Stack([1, 2]), ["_tag", "value", "below"]],
     ["LazyList", LazyList([1, 2]), ["_tag", "source"]],
     ["Obj", Obj({ a: 1 }), ["_tag", "data"]],
   ] as const)("%s keeps only its data as own properties", (_, value, keys) => {
@@ -82,7 +82,7 @@ describe("each collection's shape", () => {
     expect(inspect(List([1, 2]))).toBe("List { _tag: 'List', value: [ 1, 2 ] }")
     expect(inspect(Set([1]))).toBe("Set [FunctypeSet] { _tag: 'Set', value: Set(1) { 1 } }")
     expect(inspect(Map([["a", 1]]))).toBe("Map [FunctypeMap] { _tag: 'Map', value: Map(1) { 'a' => 1 } }")
-    expect(inspect(Stack([1]))).toBe("Stack { _tag: 'Stack', value: [ 1 ] }")
+    expect(inspect(Stack([1]))).toBe("Stack { _tag: 'Stack', value: [ 1 ], below: undefined }")
     expect(inspect(LazyList([1]))).toBe("LazyList { _tag: 'LazyList', source: [ 1 ] }")
     expect(inspect(Obj({ a: 1 }))).toBe("Obj { _tag: 'Obj', data: { a: 1 } }")
     expect(Object.prototype.toString.call(List([1]))).toBe("[object List]")

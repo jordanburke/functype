@@ -136,6 +136,12 @@ describe("structuralEq with functype values, whose methods live on a shared prot
     expect(structuralEq(List([1]), Stack([1]))).toBe(false)
   })
 
+  it("compares large Stacks by their elements, without overflowing the call stack", () => {
+    const items = Array.from({ length: 1_000_000 }, (_, i) => i)
+    expect(structuralEq(Stack(items), Stack(items).push(1).pop()[0])).toBe(true)
+    expect(structuralEq(Stack(items), Stack([-1, ...items.slice(1)]))).toBe(false)
+  })
+
   it("compares Tuples by their elements", () => {
     expect(structuralEq(Tuple([1, { a: 2 }]), Tuple([1, { a: 2 }]))).toBe(true)
     expect(structuralEq(Tuple([1, 2]), Tuple([1, 3]))).toBe(false)
