@@ -78,6 +78,27 @@
         "lib/**"
       ]
     },
+    "functype#validate": {
+      "env": [
+        "CI"
+      ],
+      "dependsOn": [
+        "^build",
+        "eslint-plugin-functype#build",
+        "eslint-config-functype#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.claude/skills/**",
+        "$TURBO_ROOT$/.claude-plugin/marketplace.json",
+        "$TURBO_ROOT$/scripts/sync-agents-md.ts",
+        "$TURBO_ROOT$/scripts/*plugin*"
+      ],
+      "outputs": [
+        "dist/**",
+        "lib/**"
+      ]
+    },
     "site#validate": {
       "env": [
         "CI"

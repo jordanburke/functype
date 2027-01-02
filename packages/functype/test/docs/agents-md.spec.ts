@@ -11,11 +11,11 @@ const REPO_ROOT = join(import.meta.dirname.split("\\").join("/"), "..", "..", ".
 describe("the packaged AGENTS.md", () => {
   it("matches the functype skill", () => {
     const run = (): string =>
-      execFileSync(
-        join(REPO_ROOT, "node_modules/.bin/tsx"),
-        [join(REPO_ROOT, "scripts/sync-agents-md.ts"), "--check"],
-        { cwd: REPO_ROOT, encoding: "utf8", stdio: "pipe" },
-      )
+      execFileSync(process.execPath, ["--import", "tsx", join(REPO_ROOT, "scripts/sync-agents-md.ts"), "--check"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        stdio: "pipe",
+      })
     expect(run).not.toThrow()
   })
 })

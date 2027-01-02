@@ -36,7 +36,7 @@ The package ships a usage guide, `node_modules/functype/AGENTS.md`, that matches
 Before writing functype code, read node_modules/functype/AGENTS.md.
 ```
 
-`npx functype doctor` notes when that line is missing.
+In a monorepo, use the path from that file to the `node_modules` that holds functype. `npx functype doctor` gives the right line when your instructions don't have it.
 
 ## Core Principles
 

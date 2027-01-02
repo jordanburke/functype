@@ -59,11 +59,12 @@ export type Inspection = {
   readonly otherCopies: ReadonlyArray<{ readonly usedBy: string; readonly version: string }>
   readonly lint: ReadonlyArray<LintConfig | LintFailure>
   /** The project's agent instructions (AGENTS.md, CLAUDE.md), when none of them names functype's own guide. */
-  readonly unlinkedInstructions?: string
+  readonly unlinkedInstructions?: {
+    readonly file: string
+    /** The guide's path from the folder that file is about. */
+    readonly guide: string
+  }
 }
-
-/** functype's guide for agents, as a project's own instructions should name it. */
-export const AGENT_GUIDE = "node_modules/functype/AGENTS.md"
 
 export type Finding = {
   readonly level: "ok" | "note" | "problem"
@@ -250,8 +251,8 @@ export const diagnose = (inspection: Inspection): ReadonlyArray<Finding> => {
       : [
           {
             level: "note" as const,
-            message: `${unlinkedInstructions} doesn't point agents at functype's guide`,
-            fix: `Add a line to it: "Before writing functype code, read ${AGENT_GUIDE}."`,
+            message: `${unlinkedInstructions.file} doesn't point agents at functype's guide`,
+            fix: `Add a line to it: "Before writing functype code, read ${unlinkedInstructions.guide}."`,
           },
         ]),
   ]

@@ -39,7 +39,11 @@ These match the installed version, so prefer them to memory:
 
 - \`npx functype\` lists every type, \`npx functype Option\` lists one type's methods, and \`npx functype Option --full\` prints its TypeScript interface with its docs.
 - \`npx functype doctor\` checks that the lint rules that catch lost errors are running in this project.
+
+These cover the latest release, so check a name you find there with \`npx functype\`:
+
 - [functype.org](https://functype.org) has a page for each type, and [the feature matrix](https://github.com/jordanburke/functype/blob/main/packages/functype/docs/FUNCTYPE_FEATURE_MATRIX.md) shows which methods each type has.
+- [Upgrading to 2.0](https://functype.org/upgrading-to-2) says what to change in code written for functype 1.x.
 `
 
 const fail = (message: string): never => {
@@ -81,7 +85,7 @@ const body = sections
   .join("\n")
   .trimEnd()
 
-const leftover = /.*(?:this skill|references\/).*/i.exec(body)
+const leftover = /.*(?:\bskills?\b|\bMCP\b|\breferences\/).*/i.exec(body)
 if (leftover) fail(`${SKILL} mentions something only the skill has: "${leftover[0].trim()}". Update SKILL_ONLY.`)
 
 // Formatted as `pnpm format` would, which covers the package but not the skill.
