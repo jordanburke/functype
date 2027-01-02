@@ -1922,7 +1922,7 @@ Try(() => riskyCall())
   .orThrow();
 ```
 
-For cleanup that runs on success too, use `IO.bracket` with `runSync()`. It rethrows whatever `use` threw:
+For cleanup that runs on success too, use `IO.bracket` with `runSync()`. It rethrows what `use` threw, and gives an `Either` otherwise:
 
 ```typescript
 import { IO } from "functype/io";
@@ -1936,7 +1936,9 @@ const text = IO.bracket(
   IO.sync(() => open()),
   (file) => IO.sync(() => file.read()),
   (file) => IO.sync(() => file.close()),
-).runSync();
+)
+  .runSync()
+  .orThrow();
 ```
 
 ## Do-Notation
