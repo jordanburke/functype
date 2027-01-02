@@ -543,14 +543,14 @@ describe("LazyList", () => {
       expectTypeOf(path).toEqualTypeOf<LazyList<string>>()
     })
 
-    it("accepts None<never>() beside a Some", () => {
-      const list = LazyList.unfold(0, (n) => (n < 2 ? Some([n, n + 1]) : None<never>()))
+    it("accepts a bare None() beside a Some", () => {
+      const list = LazyList.unfold(0, (n) => (n < 2 ? Some([n, n + 1]) : None()))
       expect(list.toArray()).toEqual([0, 1])
       expectTypeOf(list).toEqualTypeOf<LazyList<number>>()
     })
 
     it("keeps undefined elements", () => {
-      const list = LazyList.unfold<number, undefined>(0, (n) => (n < 2 ? Some([undefined, n + 1]) : None<never>()))
+      const list = LazyList.unfold<number, undefined>(0, (n) => (n < 2 ? Some([undefined, n + 1]) : None()))
       expect(list.toArray()).toEqual([undefined, undefined])
     })
 

@@ -232,7 +232,7 @@ const create = useIOMutation((body: CreateTokenInput) => Http.post<Token>(url, {
 })
 ```
 
-`e` is the `IOQueryError<E>` box, so the typed error is `e.error`, and only when `e.defect` is `false`. To branch on it as an `Option`, write `e.defect ? None<ApiError>() : Some(e.error)`, with your own error type in place of `ApiError`. A bare `None()` makes the result `Option<unknown>`.
+`e` is the `IOQueryError<E>` box, so the typed error is `e.error`, and only when `e.defect` is `false`. To branch on it as an `Option`, write `e.defect ? None() : Some(e.error)`.
 
 For a paged query, `useIOInfiniteQuery` takes the page param as an `Option`. The first page gets `None`, and `getNextPageParam` returns `None` when there are no more pages, so a cursor needs no `null` sentinel:
 
@@ -256,7 +256,7 @@ const events = useIOInfiniteQuery(["events"], ({ pageParam, signal }) => fetchEv
 - **Other options pass through.** Every other `useInfiniteQuery` option, such as `select`, `maxPages` or `placeholderData: keepPreviousData`, works as usual.
 - **To match the result, project it.** `toQueryState(events)` gives an `AsyncState`. The hook returns React Query's result unchanged.
 - **`None` is only ever the first page you fetched.** After `fetchPreviousPage`, or once `maxPages` drops the first page, a refetch starts from a page whose param is a `Some`, as plain React Query does. So pick params that your effect can fetch any page from, such as offsets or cursors.
-- **A one-page query** still needs a typed `None`: `getNextPageParam: () => Option.none<string>()`.
+- **A one-page query** returns `None`: `getNextPageParam: () => Option.none()`.
 
 For full control over the query object — or for `useSuspenseQuery` / `queryClient.prefetchQuery` — drop to the primitives. They carry no `@tanstack` types at all, so they compose with any of those:
 

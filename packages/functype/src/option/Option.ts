@@ -509,10 +509,14 @@ const NONE: Option<never> = (() => {
 
 /**
  * Creates a None variant of Option representing absence of a value.
- * @returns A new None instance
+ *
+ * A bare `None()` is an `Option<never>`, which fits any Option: `ok ? Some(1) : None()` is an `Option<number>`.
+ * Name the type for a value that starts as None and becomes a Some, such as a fold's seed or a hook's first
+ * state: `None<number>()`.
+ * @returns The None value
  * @typeParam T - The type that would be contained if this was a Some
  */
-export const None = <T extends Type>(): Option<T> => NONE as unknown as Option<T>
+export const None = <T extends Type = never>(): Option<T> => NONE as unknown as Option<T>
 
 /**
  * Safely wraps a value that might be null or undefined in an Option.
@@ -539,11 +543,11 @@ const OptionCompanion = {
    */
   from: <T>(value: T) => Option(value),
   /**
-   * Returns a None instance. Alias for None function.
+   * Returns a None instance. Alias for None function: a bare `Option.none()` is an `Option<never>`.
    * @returns A None instance
    * @typeParam T - The type that would be contained if this was a Some
    */
-  none: <T>() => None<T>(),
+  none: <T = never>() => None<T>(),
   /**
    * Type guard to check if an Option is Some
    * @param option - The Option to check

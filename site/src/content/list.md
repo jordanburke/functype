@@ -156,8 +156,6 @@ LazyList.iterate(0, (n) => n + 1)
 LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined)).toArray(); // [1, 2, 4, 8, 16, 32, 64]
 ```
 
-In `unfold`, a bare `None()` has no element type and doesn't compile. Use `Option(...)` as above, or `None<never>()`.
-
 Nothing is cached: each traversal starts again from the source and runs the callbacks again. Call `toList()` to keep the result.
 
 ## When to Use List
