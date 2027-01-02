@@ -51,6 +51,8 @@ export default defineConfig({
   target: "es2020",
   outDir: "dist",
   platform: "neutral",
+  // Only the CLI uses Node. Without this, a neutral build warns that it can't find these modules.
+  deps: { neverBundle: [/^node:/] },
   treeshake: true,
   // One output file per source module. With every type in one shared chunk, an app's bundler
   // couldn't drop the types it doesn't use, so an Option-only program shipped 23 KB gzipped;

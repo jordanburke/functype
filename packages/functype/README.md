@@ -25,6 +25,7 @@ npx functype              # Overview of all types
 npx functype Option       # Detailed info for Option type
 npx functype interfaces   # All interface definitions
 npx functype --json       # JSON output for programmatic use
+npx functype doctor       # Check that the lint rules that catch lost errors are running
 ```
 
 ## Core Principles
