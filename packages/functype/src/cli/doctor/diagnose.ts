@@ -37,20 +37,17 @@ export type Severity = "error" | "warn" | "off" | "absent"
 /** Rule name without the `functype/` prefix, to its severity. */
 export type Severities = Readonly<Record<string, Severity>>
 
-/** A part of an Oxlint config that sets its own severities for some files. */
-export type Override = { readonly files: ReadonlyArray<string>; readonly rules: Severities }
-
-/** What a linter says it will do, after presets and `extends`. */
-export type LintConfig = {
-  readonly tool: "ESLint" | "Oxlint"
-  /** The config file, or for ESLint the source file whose config this is. */
-  readonly source: string
+/** Source files that share one resolved config. */
+export type FileGroup = {
+  readonly files: ReadonlyArray<string>
   readonly pluginLoaded: boolean
   readonly pluginVersion?: string
   readonly typeInformation: boolean
   readonly rules: Severities
-  readonly overrides: ReadonlyArray<Override>
 }
+
+/** What a linter will do with each source file, after presets, overrides and nested configs. */
+export type LintConfig = { readonly tool: "ESLint" | "Oxlint"; readonly groups: ReadonlyArray<FileGroup> }
 
 /** A linter whose config couldn't be read, and why. */
 export type LintFailure = { readonly tool: "ESLint" | "Oxlint"; readonly error: string }
@@ -71,13 +68,18 @@ export type Finding = {
 
 const SETUP_URL = "https://functype.org/eslint"
 
-/** A glob that only names tests, whose rules the plugin's own `tests` preset relaxes too. */
-const isTestGlob = (glob: string): boolean => /(^|[/*._{,])(tests?|specs?|__tests__|e2e)([/*._},]|$)/i.test(glob)
-
 const severityOf = (rules: Severities, rule: string): Severity =>
   Object.hasOwn(rules, rule) ? (rules[rule] ?? "absent") : "absent"
 
 const names = (rules: ReadonlyArray<string>): string => rules.map((rule) => `functype/${rule}`).join(", ")
+
+const allFiles = (groups: ReadonlyArray<FileGroup>): ReadonlyArray<string> => groups.flatMap(({ files }) => files)
+
+const count = (n: number): string => `${n} source file${n === 1 ? "" : "s"}`
+
+/** Says nothing when it's every file, and otherwise how many, with an example. */
+const where = (some: ReadonlyArray<string>, total: number): string =>
+  some.length === total ? "" : ` in ${some.length} of ${count(total)}, such as ${some[0]}`
 
 const SEVERITY_TEXT: Readonly<Record<Exclude<Severity, "error">, string>> = {
   warn: "only warn, and agents pass over warnings",
@@ -99,55 +101,70 @@ const isPluginOlder = (pluginVersion: string, functypeVersion: string): boolean 
   return (mirroredMinor(pluginVersion) ?? 0) < (major ?? 0) * 100 + (minor ?? 0)
 }
 
-const safetyFindings = (config: LintConfig, outdated: boolean): ReadonlyArray<Finding> => {
-  const notAtError = (["off", "warn", "absent"] as const).flatMap((severity): ReadonlyArray<Finding> => {
-    const rules = SAFETY_RULES.filter((rule) => severityOf(config.rules, rule) === severity)
-    if (rules.length === 0) return []
-    const fix = `Set ${rules.length === 1 ? "it" : "each"} to "error" in the ${config.tool} config.`
-    return [
-      {
-        level: "problem",
-        message: `Safety rules ${SEVERITY_TEXT[severity]}: ${names(rules)}`,
-        fix: severity === "absent" && outdated ? `Update eslint-plugin-functype first. ${fix}` : fix,
-      },
-    ]
-  })
-  const relaxed = config.overrides.flatMap(({ files, rules }): ReadonlyArray<Finding> => {
-    const lowered = SAFETY_RULES.filter(
-      (rule) => severityOf(config.rules, rule) === "error" && ["off", "warn"].includes(severityOf(rules, rule)),
-    )
-    return lowered.length === 0 || files.every(isTestGlob)
-      ? []
-      : [{ level: "note", message: `Safety rules relaxed for ${files.join(", ")}: ${names(lowered)}` }]
-  })
-  return notAtError.length === 0
-    ? [{ level: "ok", message: `All ${SAFETY_RULES.length} safety rules are errors` }, ...relaxed]
-    : [...notAtError, ...relaxed]
+type Gap = {
+  readonly severity: Exclude<Severity, "error">
+  readonly rules: ReadonlyArray<string>
+  readonly where: string
 }
 
-const typeFindings = (config: LintConfig): ReadonlyArray<Finding> =>
-  config.typeInformation
-    ? [{ level: "ok", message: "The safety rules get type information" }]
+/** Where `rules` aren't errors. Rules with the same severity in the same files share one entry. */
+const gaps = (groups: ReadonlyArray<FileGroup>, rules: ReadonlyArray<string>): ReadonlyArray<Gap> => {
+  const total = allFiles(groups).length
+  return (["off", "warn", "absent"] as const).flatMap((severity) => {
+    const found = rules
+      .map((rule) => ({
+        rule,
+        where: where(allFiles(groups.filter((group) => severityOf(group.rules, rule) === severity)), total),
+        any: groups.some((group) => severityOf(group.rules, rule) === severity),
+      }))
+      .filter(({ any }) => any)
+    return [...new globalThis.Set(found.map((one) => one.where))].map((place) => ({
+      severity,
+      rules: found.filter((one) => one.where === place).map(({ rule }) => rule),
+      where: place,
+    }))
+  })
+}
+
+const safetyFindings = (config: LintConfig, outdated: boolean): ReadonlyArray<Finding> => {
+  const found = gaps(config.groups, SAFETY_RULES)
+  if (found.length === 0) {
+    const files = count(allFiles(config.groups).length)
+    return [{ level: "ok", message: `All ${SAFETY_RULES.length} safety rules are errors (${files} checked)` }]
+  }
+  return found.map(({ severity, rules, where: place }) => {
+    const fix = `Set ${rules.length === 1 ? "it" : "each"} to "error" for those files in the ${config.tool} config.`
+    return {
+      level: "problem",
+      message: `Safety rules ${SEVERITY_TEXT[severity]}${place}: ${names(rules)}`,
+      fix: severity === "absent" && outdated ? `Update eslint-plugin-functype first. ${fix}` : fix,
+    }
+  })
+}
+
+const typeFindings = ({ tool, groups }: LintConfig): ReadonlyArray<Finding> => {
+  const without = allFiles(groups.filter(({ typeInformation }) => !typeInformation))
+  return without.length === 0
+    ? [{ level: "ok", message: "Type information is set up, which the safety rules need" }]
     : [
         {
           level: "problem",
-          message: "No type information, so the safety rules report nothing even when they're on",
+          message: `No type information${where(without, allFiles(groups).length)}, so the safety rules report nothing there even when they're on`,
           fix:
-            config.tool === "Oxlint"
+            tool === "Oxlint"
               ? 'Load the plugin from "eslint-plugin-functype/oxlint" in jsPlugins. It needs TypeScript 7.1 or later.'
               : "Use typescript-eslint's parser with parserOptions: { projectService: true }.",
         },
       ]
+}
 
-const styleFindings = (config: LintConfig): ReadonlyArray<Finding> =>
-  (["warn", "off", "absent"] as const).flatMap((severity): ReadonlyArray<Finding> => {
-    const rules = STYLE_RULES.filter((rule) => severityOf(config.rules, rule) === severity)
-    return rules.length === 0
-      ? []
-      : [{ level: "note", message: `Other recommended rules ${SEVERITY_TEXT[severity]}: ${names(rules)}` }]
-  })
+const styleFindings = ({ groups }: LintConfig): ReadonlyArray<Finding> =>
+  gaps(groups, STYLE_RULES).map(({ severity, rules, where: place }) => ({
+    level: "note",
+    message: `Other recommended rules ${SEVERITY_TEXT[severity]}${place}: ${names(rules)}`,
+  }))
 
-const lintFindings = (lint: LintConfig | LintFailure, functypeVersion: string | undefined): ReadonlyArray<Finding> => {
+const lintFindings = (lint: LintConfig | LintFailure, functypeVersion: string): ReadonlyArray<Finding> => {
   if ("error" in lint) {
     return [
       {
@@ -157,23 +174,29 @@ const lintFindings = (lint: LintConfig | LintFailure, functypeVersion: string | 
       },
     ]
   }
-  if (!lint.pluginLoaded) {
-    return [
-      {
-        level: "problem",
-        message: `${lint.tool} doesn't load eslint-plugin-functype (${lint.source})`,
-        fix: `Add the plugin and its recommended rules: ${SETUP_URL}`,
-      },
-    ]
-  }
-  const { pluginVersion } = lint
-  const outdated =
-    pluginVersion !== undefined && functypeVersion !== undefined && isPluginOlder(pluginVersion, functypeVersion)
+  const { tool, groups } = lint
+  const total = allFiles(groups).length
+  const unloaded = allFiles(groups.filter(({ pluginLoaded }) => !pluginLoaded))
+  const loaded: LintConfig = { tool, groups: groups.filter(({ pluginLoaded }) => pluginLoaded) }
+  const missing: ReadonlyArray<Finding> =
+    total > 0 && unloaded.length === 0
+      ? []
+      : [
+          {
+            level: "problem",
+            message:
+              total === 0
+                ? `${tool} lints no TypeScript source file here`
+                : `${tool} doesn't load eslint-plugin-functype${where(unloaded, total)}`,
+            fix: `Add the plugin and its recommended rules: ${SETUP_URL}`,
+          },
+        ]
+  if (loaded.groups.length === 0) return missing
+  const pluginVersion = loaded.groups.map((group) => group.pluginVersion).find((version) => version !== undefined)
+  const outdated = pluginVersion !== undefined && isPluginOlder(pluginVersion, functypeVersion)
   return [
-    {
-      level: "ok",
-      message: `${lint.tool} loads eslint-plugin-functype${pluginVersion === undefined ? "" : ` ${pluginVersion}`} (${lint.source})`,
-    },
+    ...missing,
+    { level: "ok", message: [tool, "loads eslint-plugin-functype", pluginVersion].filter(Boolean).join(" ") },
     ...(outdated
       ? [
           {
@@ -183,9 +206,9 @@ const lintFindings = (lint: LintConfig | LintFailure, functypeVersion: string | 
           },
         ]
       : []),
-    ...safetyFindings(lint, outdated),
-    ...typeFindings(lint),
-    ...styleFindings(lint),
+    ...safetyFindings(loaded, outdated),
+    ...typeFindings(loaded),
+    ...styleFindings(loaded),
   ]
 }
 

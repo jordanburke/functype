@@ -1,26 +1,32 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { diagnose, formatFindings, hasProblem, SAFETY_RULES, STYLE_RULES } from "@/cli/doctor/diagnose"
-import type { Inspection, LintConfig, Severities, Severity } from "@/cli/doctor/diagnose"
+import type { FileGroup, Inspection, LintConfig, Severities, Severity } from "@/cli/doctor/diagnose"
+import { appliesTo, isIgnored } from "@/cli/doctor/globs"
 import { inspect, readEslintConfig, readOxlintConfig } from "@/cli/doctor/inspect"
 
 const allAt = (severity: Severity): Severities =>
   Object.fromEntries([...SAFETY_RULES, ...STYLE_RULES].map((rule) => [rule, severity]))
 
-const healthy: LintConfig = {
-  tool: "Oxlint",
-  source: "oxlint.config.ts",
+const group: FileGroup = {
+  files: ["src/a.ts", "src/b.ts"],
   pluginLoaded: true,
   pluginVersion: "2.207.0",
   typeInformation: true,
   rules: allAt("error"),
-  overrides: [],
 }
+const lintOf = (...groups: ReadonlyArray<FileGroup>): LintConfig => ({ tool: "Oxlint", groups })
+const healthy = lintOf(group)
+const withRule = (rule: string, severity: Severity, files = group.files): FileGroup => ({
+  ...group,
+  files,
+  rules: { ...group.rules, [rule]: severity },
+})
 const project = (lint: Inspection["lint"], rest: Partial<Inspection> = {}): Inspection => ({
   directory: "/app",
   functypeVersion: "2.7.0",
@@ -53,110 +59,104 @@ describe("diagnose", () => {
   })
 
   it.each(["off", "warn", "absent"] as const)("fails on a safety rule that is %s", (severity) => {
-    const config = { ...healthy, rules: { ...healthy.rules, "no-floating-result": severity } }
-    const problems = messages(project([config]), "problem")
+    const problems = messages(project([lintOf(withRule("no-floating-result", severity))]), "problem")
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain("functype/no-floating-result")
+    expect(problems[0]).not.toContain("source files")
+  })
+
+  it("fails on a safety rule that isn't an error in some files, and says how many", () => {
+    const found = project([lintOf(group, withRule("no-floating-io", "off", ["src/old/c.ts"]))])
+    expect(messages(found, "problem")).toEqual([
+      expect.stringContaining("in 1 of 3 source files, such as src/old/c.ts"),
+    ])
+    expect(messages(found, "ok").join()).not.toContain("safety rules are errors")
   })
 
   it("only notes a style rule that isn't an error", () => {
-    const findings = diagnose(project([{ ...healthy, rules: { ...healthy.rules, "prefer-option": "warn" } }]))
+    const findings = diagnose(project([lintOf(withRule("prefer-option", "warn"))]))
     expect(hasProblem(findings)).toBe(false)
     expect(findings.some(({ level, message }) => level === "note" && message.includes("prefer-option"))).toBe(true)
   })
 
-  it("fails without type information, even with every rule on", () => {
-    expect(messages(project([{ ...healthy, typeInformation: false }]), "problem")).toEqual([
-      expect.stringContaining("No type information"),
-    ])
+  it("fails without type information, or without the plugin, in any file", () => {
+    const other = { ...group, files: ["src/c.ts"] }
+    const untyped = messages(project([lintOf(group, { ...other, typeInformation: false })]), "problem")
+    expect(untyped).toEqual([expect.stringContaining("No type information in 1 of 3")])
+    const unloaded = messages(project([lintOf(group, { ...other, pluginLoaded: false, rules: {} })]), "problem")
+    expect(unloaded).toEqual([expect.stringContaining("doesn't load eslint-plugin-functype in 1 of 3")])
   })
 
-  it("notes a safety rule relaxed for some files, but not for tests", () => {
-    const relaxedFor = (glob: string) => ({
-      ...healthy,
-      overrides: [{ files: [glob], rules: { "no-floating-result": "off" as const } }],
-    })
-    expect(messages(project([relaxedFor("legacy/**")]), "note")).toHaveLength(1)
-    expect(messages(project([relaxedFor("**/*.{test,spec}.ts")]), "note")).toHaveLength(0)
-    expect(messages(project([relaxedFor("src/latest/**")]), "note")).toHaveLength(1)
-  })
-
-  it("fails without functype, without a lint config, without the plugin, and on a config it can't read", () => {
+  it("fails without functype, a lint config, a linted file, the plugin, or a config it can read", () => {
     expect(hasProblem(diagnose({ directory: "/app", otherCopies: [], lint: [] }))).toBe(true)
     expect(hasProblem(diagnose(project([])))).toBe(true)
-    expect(hasProblem(diagnose(project([{ ...healthy, pluginLoaded: false }])))).toBe(true)
+    expect(hasProblem(diagnose(project([lintOf()])))).toBe(true)
+    expect(hasProblem(diagnose(project([lintOf({ ...group, pluginLoaded: false })])))).toBe(true)
     expect(messages(project([{ tool: "ESLint", error: "boom" }]), "problem")[0]).toContain("boom")
   })
 
   it("notes an older plugin and a second functype", () => {
-    expect(messages(project([{ ...healthy, pluginVersion: "2.206.1" }]), "note")).toHaveLength(1)
-    expect(messages(project([{ ...healthy, pluginVersion: "2.0.0" }]), "note")).toHaveLength(1)
+    expect(messages(project([lintOf({ ...group, pluginVersion: "2.206.1" })]), "note")).toHaveLength(1)
+    expect(messages(project([lintOf({ ...group, pluginVersion: "2.0.0" })]), "note")).toHaveLength(1)
     const otherCopies = [{ usedBy: "functype-log", version: "1.9.0" }]
     expect(messages(project([healthy], { otherCopies }), "note")).toHaveLength(1)
   })
 })
 
 describe("readOxlintConfig", () => {
-  const plugin = (specifier: string) => ({ jsPlugins: [{ name: "functype", specifier }] })
-  const read = (printed: unknown) => readOxlintConfig(printed, "oxlint.config.ts", "/app")
+  const jsPlugins = [{ name: "functype", specifier: "eslint-plugin-functype/oxlint" }]
+  const read = (printed: object, file = "src/a.ts") => readOxlintConfig({ jsPlugins, ...printed }, file, "/app")
 
   it("reads Oxlint's severity names", () => {
-    const { rules } = read({
-      rules: { "functype/a": "deny", "functype/b": ["warn", {}], "functype/c": "allow", "no-var": "deny" },
-    })
-    expect(rules).toEqual({ a: "error", b: "warn", c: "off" })
+    const rules = { "functype/a": "deny", "functype/b": ["warn", {}], "functype/c": "allow", "no-var": "deny" }
+    expect(read({ rules })?.rules).toEqual({ a: "error", b: "warn", c: "off" })
   })
 
   it("has type information only from the /oxlint entry", () => {
-    expect(read(plugin("eslint-plugin-functype/oxlint")).typeInformation).toBe(true)
-    expect(read(plugin("/x/eslint-plugin-functype/dist/oxlint.js")).typeInformation).toBe(true)
-    expect(read(plugin("eslint-plugin-functype"))).toMatchObject({ pluginLoaded: true, typeInformation: false })
-    expect(read({}).pluginLoaded).toBe(false)
+    const from = (specifier: string) => read({ jsPlugins: [{ name: "functype", specifier }] })
+    expect(from("/x/eslint-plugin-functype/dist/oxlint.js")?.typeInformation).toBe(true)
+    expect(from("eslint-plugin-functype")).toMatchObject({ pluginLoaded: true, typeInformation: false })
+    expect(read({ jsPlugins: [] })?.pluginLoaded).toBe(false)
   })
 
-  it.each(["**/*.ts", "**/*.{ts,tsx}", "src/**", "src/**/*.ts", "*.ts"])(
-    "takes a rule's severity from an override for %s",
-    (glob) => {
-      const config = read({
-        rules: { "functype/no-let": "deny" },
-        overrides: [{ files: [glob], rules: { "functype/no-let": "allow" } }],
-      })
-      expect(config).toMatchObject({ rules: { "no-let": "off" }, overrides: [] })
-    },
-  )
+  it("follows the name the project gives the plugin", () => {
+    const named = [{ name: "fp", specifier: "eslint-plugin-functype/oxlint" }]
+    expect(read({ jsPlugins: named, rules: { "fp/no-let": "deny" } })?.rules).toEqual({ "no-let": "error" })
+  })
 
-  it.each(["**/*.js", "**/*.{js,mjs}", "web/**/*.ts", "**/*.test.ts", "**/*.{test,spec}.{ts,tsx}"])(
-    "keeps an override for %s apart",
-    (glob) => {
-      const config = read({
-        rules: { "functype/no-let": "deny" },
-        overrides: [{ files: [glob], rules: { "functype/no-let": "allow" } }],
-      })
-      expect(config).toMatchObject({ rules: { "no-let": "error" }, overrides: [{ files: [glob] }] })
-    },
-  )
+  it("applies the overrides that name the file, the last one winning", () => {
+    const config = {
+      rules: { "functype/no-let": "allow" },
+      overrides: [
+        { files: ["**/*.tsx"], rules: { "functype/no-let": "deny" } },
+        { files: ["web/**"], excludeFiles: ["web/keep/**"], rules: { "functype/no-let": "warn" } },
+      ],
+    }
+    expect(read(config, "src/a.ts")?.rules).toEqual({ "no-let": "off" })
+    expect(read(config, "src/a.tsx")?.rules).toEqual({ "no-let": "error" })
+    expect(read(config, "web/a.tsx")?.rules).toEqual({ "no-let": "warn" })
+    expect(read(config, "web/keep/a.tsx")?.rules).toEqual({ "no-let": "error" })
+  })
+
+  it("leaves out an ignored file", () => {
+    expect(read({ ignorePatterns: ["src/**"] })).toBeUndefined()
+  })
 })
 
 describe("readEslintConfig", () => {
   it("reads severities, the plugin's version and type information", () => {
-    const config = readEslintConfig(
-      {
-        plugins: ["@", "functype:eslint-plugin-functype@2.207.0"],
-        languageOptions: { parserOptions: { projectService: true } },
-        rules: { "functype/a": [2], "functype/b": [1, {}], "functype/c": [0] },
-      },
-      "src/index.ts",
-    )
-    expect(config).toMatchObject({
+    const config = readEslintConfig({
+      plugins: ["@", "fp:eslint-plugin-functype@2.207.0"],
+      languageOptions: { parserOptions: { projectService: true } },
+      rules: { "fp/a": [2], "fp/b": [1, {}], "fp/c": [0], "no-var": [2] },
+    })
+    expect(config).toEqual({
       pluginLoaded: true,
       pluginVersion: "2.207.0",
       typeInformation: true,
       rules: { a: "error", b: "warn", c: "off" },
     })
-    expect(readEslintConfig({ plugins: ["functype"] }, "x")).toMatchObject({
-      pluginLoaded: true,
-      typeInformation: false,
-    })
+    expect(readEslintConfig({ plugins: ["functype"] })).toMatchObject({ pluginLoaded: true, typeInformation: false })
   })
 })
 
@@ -187,25 +187,27 @@ describe("inspect", () => {
   })
   afterEach(() => rmSync(state.dir, { recursive: true, force: true }))
 
+  const groupsIn = (directory = state.dir): ReadonlyArray<FileGroup> =>
+    inspect(directory).lint.flatMap((lint) => {
+      if ("error" in lint) throw new Error(lint.error)
+      return lint.groups
+    })
+  const realPackage = (name: string, from = join(__dirname, "../..")): string => {
+    const found = join(from, "node_modules", name)
+    return existsSync(found) ? realpathSync(found) : realPackage(name, dirname(from))
+  }
+  const link = (name: string, target: string): void => {
+    mkdirSync(dirname(join(state.dir, "node_modules", name)), { recursive: true })
+    symlinkSync(target, join(state.dir, "node_modules", name), "junction")
+  }
+
   it("finds a linter that only ts-builds depends on", () => {
     write("oxlint.config.ts", "")
     write("node_modules/ts-builds/package.json", {})
     linter("oxlint", printing(oxlintConfig), "node_modules/ts-builds/node_modules")
-    expect(inspect(state.dir)).toMatchObject({
-      functypeVersion: "2.7.0",
-      lint: [{ tool: "Oxlint", pluginLoaded: true, typeInformation: true, rules: { "no-let": "error" } }],
-    })
-  })
-
-  it("asks ESLint about the next file when it ignores the first", () => {
-    write("eslint.config.mjs", "")
-    linter(
-      "eslint",
-      `const file = process.argv.at(-1)
-       console.log(file.endsWith("a.ts") ? "undefined" : JSON.stringify({ plugins: ["functype"] }))`,
-    )
-    const [lint] = inspect(state.dir).lint
-    expect(lint).toMatchObject({ tool: "ESLint", pluginLoaded: true, source: expect.stringContaining("b.ts") })
+    expect(groupsIn()).toMatchObject([
+      { files: ["src/a.ts", "src/b.ts"], pluginLoaded: true, typeInformation: true, rules: { "no-let": "error" } },
+    ])
   })
 
   it("reports a linter that fails, prints nonsense, or isn't installed", () => {
@@ -217,18 +219,142 @@ describe("inspect", () => {
     expect(inspect(state.dir).lint[0]).toHaveProperty("error")
   })
 
-  it("uses the nearer config, and both when they are side by side", () => {
+  it("reports two Oxlint configs in one directory, which Oxlint refuses", () => {
     linter("oxlint", printing(oxlintConfig))
-    linter("eslint", printing({ plugins: [] }))
+    write("oxlint.config.ts", "")
+    write(".oxlintrc.json", {})
+    expect(inspect(state.dir).lint[0]).toHaveProperty("error")
+  })
+
+  it("uses the nearer linter, and both when they are side by side", () => {
+    const tools = (dir: string) => inspect(join(state.dir, dir)).lint.map(({ tool }) => tool)
     write("eslint.config.js", "")
     write("packages/api/package.json", {})
     write("packages/api/src/index.ts", "export {}")
     write("packages/api/oxlint.config.ts", "")
-    const tools = (dir: string) => inspect(join(state.dir, dir)).lint.map(({ tool }) => tool)
     expect(tools("packages/api")).toEqual(["Oxlint"])
     expect(tools(".")).toEqual(["ESLint"])
     write("oxlint.config.ts", "")
     expect(tools(".")).toEqual(["Oxlint", "ESLint"])
+  })
+
+  it("leaves out tests, declarations and nested packages", () => {
+    linter("oxlint", printing(oxlintConfig))
+    write("oxlint.config.ts", "")
+    for (const file of ["a.test.ts", "b.d.ts", "test/c.ts", "nested/d.ts", "e.mts", "f.tsx"]) write(`src/${file}`, "")
+    write("src/nested/package.json", {})
+    expect(groupsIn()[0]?.files).toEqual(["src/a.ts", "src/b.ts", "src/e.mts", "src/f.tsx"])
+  })
+
+  it("lets functype's own package check itself", () => {
+    write("package.json", { name: "functype", version: "9.9.9" })
+    expect(inspect(state.dir).functypeVersion).toBe("9.9.9")
+  })
+
+  it("resolves real ESLint's config for each file", () => {
+    link("eslint", realPackage("eslint"))
+    write(
+      "eslint.config.mjs",
+      `const rule = { create: () => ({}) }
+       const functype = {
+         meta: { name: "eslint-plugin-functype", version: "2.207.0" },
+         rules: { "no-floating-result": rule },
+       }
+       console.log("noise a config may print")
+       const on = { "functype/no-floating-result": "error" }
+       export default [
+         { files: ["**/*.ts"], plugins: { functype }, rules: on, languageOptions: { parserOptions: { projectService: true } } },
+         { files: ["src/old/**"], rules: { "functype/no-floating-result": "off" } },
+         { ignores: ["src/b.ts"] },
+       ]`,
+    )
+    write("src/old/c.ts", "export {}")
+    expect(groupsIn()).toMatchObject([
+      {
+        files: ["src/a.ts"],
+        pluginVersion: "2.207.0",
+        typeInformation: true,
+        rules: { "no-floating-result": "error" },
+      },
+      { files: ["src/old/c.ts"], rules: { "no-floating-result": "off" } },
+    ])
+  }, 30_000)
+
+  describe("with real Oxlint", () => {
+    const files = [
+      "a.ts",
+      "b.tsx",
+      "src/a.ts",
+      "src/b.tsx",
+      "src/c.mts",
+      "src/old/d.ts",
+      "src/old/deep/e.ts",
+      "web/f.ts",
+    ]
+    /** The files Oxlint reports `debugger` in, which every file has. */
+    const reported = (config: object): ReadonlyArray<string> => {
+      write(".oxlintrc.json", config)
+      for (const file of files) write(`app/${file}`, "debugger\n")
+      const run = spawnSync(
+        process.execPath,
+        [join(realPackage("oxlint", realPackage("ts-builds")), "bin/oxlint"), "-f", "json", "."],
+        { cwd: state.dir, encoding: "utf8" },
+      )
+      const { diagnostics } = JSON.parse(run.stdout) as { diagnostics: ReadonlyArray<{ filename: string }> }
+      return files.filter((file) =>
+        diagnostics.some(({ filename }) => filename.replaceAll("\\", "/") === `app/${file}`),
+      )
+    }
+
+    it.each([
+      "**/*.ts",
+      "**/*.tsx",
+      "*.ts",
+      "app/*.ts",
+      "app/**",
+      "**/src/**",
+      "app/src/*",
+      "app/**/*.{ts,mts}",
+      "**/{old,web}/**/*.ts",
+      "app/src/?.ts",
+      "./app/src/**",
+      "**/[ab].ts",
+    ])("matches the same files for an override on %s", (glob) => {
+      const expected = reported({
+        rules: { "no-debugger": "off" },
+        overrides: [{ files: [glob], rules: { "no-debugger": "error" } }],
+      })
+      expect(files.filter((file) => appliesTo([glob], `app/${file}`))).toEqual(expected)
+    })
+
+    it.each([
+      [["app/src/**"]],
+      [["src"]],
+      [["old/"]],
+      [["/app/web"]],
+      [["*.tsx"]],
+      [["app/src/*.ts"]],
+      [["**/*.ts", "!app/web/f.ts"]],
+    ])("ignores the same files for %j", (patterns) => {
+      const expected = reported({ rules: { "no-debugger": "error" }, ignorePatterns: patterns })
+      expect(files.filter((file) => !isIgnored(patterns, `app/${file}`))).toEqual(expected)
+    })
+
+    it("gives a file its nearest config, whole", () => {
+      link("oxlint", realPackage("oxlint", realPackage("ts-builds")))
+      write("node_modules/eslint-plugin-functype/package.json", {
+        version: "2.207.0",
+        exports: { "./oxlint": "./o.js" },
+      })
+      write("node_modules/eslint-plugin-functype/o.js", "export default { rules: {} }")
+      write(".oxlintrc.json", { ...oxlintConfig, rules: { "functype/no-floating-result": "error" } })
+      write("src/old/.oxlintrc.json", {})
+      write("src/old/c.ts", "export {}")
+      expect(groupsIn()).toMatchObject([
+        { files: ["src/a.ts", "src/b.ts"], pluginLoaded: true, rules: { "no-floating-result": "error" } },
+        { files: ["src/old/c.ts"], pluginLoaded: false },
+      ])
+    })
   })
 
   it("finds a companion that resolves another functype", () => {

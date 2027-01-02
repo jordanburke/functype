@@ -1,24 +1,24 @@
 /**
- * Reads what `functype doctor` needs from a project. It asks the project's own ESLint or Oxlint for the
- * resolved config (`--print-config`), since presets make the config file alone say little. That loads the
- * project's config, as linting it does. Nothing is written.
+ * Reads what `functype doctor` needs from a project. Presets, overrides and nested configs make the config
+ * file alone say little, so it asks the project's own ESLint or Oxlint, and works out the result for every
+ * source file. That loads the project's config, as linting it does. Nothing is written.
  */
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { pathToFileURL } from "node:url"
 
 import { Try } from "@/try"
 
-import type { Inspection, LintConfig, LintFailure, Override, Severities, Severity } from "./diagnose"
+import type { FileGroup, Inspection, LintConfig, LintFailure, Severities, Severity } from "./diagnose"
+import { appliesTo, isIgnored } from "./globs"
 
 type Json = Readonly<Record<string, unknown>>
 
 const OXLINT_CONFIGS = [".oxlintrc.json", ".oxlintrc.jsonc", "oxlint.config.ts", "oxlint.config.mts"]
 const ESLINT_CONFIGS = ["js", "mjs", "cjs", "ts", "mts", "cts"].map((ext) => `eslint.config.${ext}`)
-const PREFIX = "functype/"
+const PLUGIN = "eslint-plugin-functype"
 const TIMEOUT_MS = 120_000
-/** How many source files to try before giving up on finding one ESLint doesn't ignore. */
-const ESLINT_TRIES = 5
 
 const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
 const asJson = (value: unknown): Json => (isJson(value) ? value : {})
@@ -58,32 +58,24 @@ const findLinter = (name: string, directory: string): string | undefined => {
   return tsBuilds === undefined ? undefined : findPackage(name, tsBuilds)
 }
 
-/** Runs a linter through Node, not its `.bin` shim, which Windows can't spawn without a shell. */
-const runLinter = (name: string, directory: string, cwd: string, args: ReadonlyArray<string>): Try<string> =>
-  Try(() => {
-    const home = findLinter(name, directory)
-    if (home === undefined) throw new Error(`${name} isn't installed`)
-    const { bin } = readJson(join(home, "package.json"))
-    const script = asString(bin) ?? asString(asJson(bin)[name])
-    if (script === undefined) throw new Error(`${name} has no command to run`)
-    const run = spawnSync(process.execPath, [join(home, script), ...args], {
-      cwd,
-      encoding: "utf8",
-      timeout: TIMEOUT_MS,
-      maxBuffer: 64 * 1024 * 1024,
-    })
-    if (run.error !== undefined) throw run.error
-    if (run.status !== 0) {
-      const lines = `${run.stderr}\n${run.stdout}`.split("\n").map((line) => line.trim())
-      throw new Error(
-        lines
-          .filter((line) => line !== "")
-          .slice(0, 3)
-          .join(" ") || `${name} exited with ${run.status}`,
-      )
-    }
-    return run.stdout
+/** Runs Node on a linter, not its `.bin` shim, which Windows can't spawn without a shell. Returns what it prints. */
+const runNode = (args: ReadonlyArray<string>, cwd: string, input = ""): unknown => {
+  const run = spawnSync(process.execPath, [...args], {
+    cwd,
+    input,
+    encoding: "utf8",
+    timeout: TIMEOUT_MS,
+    maxBuffer: 64 * 1024 * 1024,
   })
+  if (run.error !== undefined) throw run.error
+  if (run.status !== 0) {
+    const lines = `${run.stderr}\n${run.stdout}`.split("\n").map((line) => line.trim())
+    // Past the source line and stack that Node prints around an uncaught error.
+    const reason = lines.find((line) => /^\w*Error\b.*: /.test(line)) ?? lines.find((line) => line !== "")
+    throw new Error(reason ?? `it exited with ${run.status}`)
+  }
+  return JSON.parse(run.stdout) as unknown
+}
 
 /** ESLint prints `2` or `[2, options]`, and Oxlint `"deny"` or `["deny", options]`. */
 const toSeverity = (setting: unknown): Severity => {
@@ -93,75 +85,95 @@ const toSeverity = (setting: unknown): Severity => {
   return "off"
 }
 
-const functypeRules = (rules: unknown): Severities =>
+/** The functype rules in a config, where the project may have named the plugin something other than `functype`. */
+const functypeRules = (rules: unknown, namespace: string): Severities =>
   Object.fromEntries(
     Object.entries(asJson(rules))
-      .filter(([name]) => name.startsWith(PREFIX))
-      .map(([name, setting]) => [name.slice(PREFIX.length), toSeverity(setting)]),
+      .filter(([name]) => name.startsWith(`${namespace}/`))
+      .map(([name, setting]) => [name.slice(namespace.length + 1), toSeverity(setting)]),
   )
 
-/** A glob for all of a project's TypeScript, such as `**\/*.ts` or `src/**`: its override decides the real severities. */
-const coversAllTypeScript = (glob: string): boolean =>
-  /^(\.\/)?(src\/)?(\*\*|(\*\*\/)?\*(\.([cm]?tsx?|\{[cmjtsx,]*ts[cmjtsx,]*\}))?)$/.test(glob)
-
-/** What `oxlint --print-config` says about functype. `configDirectory` is where a relative plugin path starts. */
-export const readOxlintConfig = (printed: unknown, source: string, configDirectory: string): LintConfig => {
-  const config = asJson(printed)
-  const overrides = asArray(config.overrides).map((entry) => {
-    const { files, rules, jsPlugins } = asJson(entry)
-    return { files: asArray(files).map(String), rules: functypeRules(rules), jsPlugins: asArray(jsPlugins) }
+/** Files with equal configs, together. */
+const groupFiles = (
+  each: ReadonlyArray<{ readonly file: string; readonly config: Omit<FileGroup, "files"> }>,
+): ReadonlyArray<FileGroup> => {
+  const keyed = each.map(({ file, config }) => ({ file, config, key: JSON.stringify(config) }))
+  return [...new globalThis.Set(keyed.map(({ key }) => key))].flatMap((key) => {
+    const same = keyed.filter((one) => one.key === key)
+    return same.slice(0, 1).map(({ config }) => ({ ...config, files: same.map(({ file }) => file) }))
   })
-  const broad = overrides.filter(({ files }) => files.some(coversAllTypeScript))
-  const specifier = [...asArray(config.jsPlugins), ...broad.flatMap(({ jsPlugins }) => jsPlugins)]
-    .map((plugin) => asString(plugin) ?? asString(asJson(plugin).specifier))
-    .find((candidate) => candidate?.includes("eslint-plugin-functype") === true)
-  const isPath = specifier !== undefined && (isAbsolute(specifier) || specifier.startsWith("."))
-  const pluginHome =
-    specifier === undefined
-      ? undefined
-      : isPath
-        ? ancestors(dirname(resolve(configDirectory, specifier))).find((directory) =>
-            existsSync(join(directory, "package.json")),
-          )
-        : findPackage("eslint-plugin-functype", configDirectory)
-  const pluginVersion = versionIn(pluginHome)
+}
+
+const oxlintPlugin = (jsPlugins: ReadonlyArray<unknown>): { specifier: string; namespace: string } | undefined =>
+  jsPlugins
+    .map((plugin) => ({
+      specifier: asString(plugin) ?? asString(asJson(plugin).specifier) ?? "",
+      namespace: asString(asJson(plugin).name) ?? "functype",
+    }))
+    .find(({ specifier }) => specifier.includes(PLUGIN))
+
+const oxlintPluginVersion = (specifier: string, configDirectory: string): string | undefined => {
+  const isPath = isAbsolute(specifier) || specifier.startsWith(".")
+  return versionIn(
+    isPath
+      ? ancestors(dirname(resolve(configDirectory, specifier))).find((d) => existsSync(join(d, "package.json")))
+      : findPackage(PLUGIN, configDirectory),
+  )
+}
+
+/**
+ * What `oxlint --print-config` says about one file, whose path is relative to the config's directory with `/`
+ * between its parts. `undefined` when the config ignores the file.
+ */
+export const readOxlintConfig = (
+  printed: unknown,
+  file: string,
+  configDirectory: string,
+): Omit<FileGroup, "files"> | undefined => {
+  const config = asJson(printed)
+  if (isIgnored(asArray(config.ignorePatterns).map(String), file)) return undefined
+  // Later overrides win, as in Oxlint.
+  const layers = [
+    config,
+    ...asArray(config.overrides)
+      .map(asJson)
+      .filter(
+        ({ files, excludeFiles }) =>
+          appliesTo(asArray(files).map(String), file) && !appliesTo(asArray(excludeFiles).map(String), file),
+      ),
+  ]
+  const plugin = oxlintPlugin(layers.flatMap(({ jsPlugins }) => asArray(jsPlugins)))
+  if (plugin === undefined) return { pluginLoaded: false, typeInformation: false, rules: {} }
+  const pluginVersion = oxlintPluginVersion(plugin.specifier, configDirectory)
   return {
-    tool: "Oxlint",
-    source,
-    pluginLoaded: specifier !== undefined,
+    pluginLoaded: true,
     ...(pluginVersion === undefined ? {} : { pluginVersion }),
     // Only this entry asks TypeScript for types. Oxlint gives a JS plugin none.
-    typeInformation: specifier !== undefined && /[\\/]oxlint(\.js)?$/.test(specifier),
-    // Later overrides win, as in Oxlint.
-    rules: Object.assign({}, functypeRules(config.rules), ...broad.map(({ rules }) => rules)) as Severities,
-    overrides: overrides
-      .filter((override) => !broad.includes(override))
-      .map(({ files, rules }): Override => ({ files, rules })),
+    typeInformation: /[\\/]oxlint(\.js)?$/.test(plugin.specifier),
+    rules: Object.assign({}, ...layers.map(({ rules }) => functypeRules(rules, plugin.namespace))) as Severities,
   }
 }
 
-/** What `eslint --print-config <file>` says about functype. It has applied every override for that file. */
-export const readEslintConfig = (printed: unknown, source: string): LintConfig => {
-  const config = asJson(printed)
-  // "functype:eslint-plugin-functype@2.207.0", or "functype" when the plugin gives no name.
+/** What ESLint's resolved config for a file says about functype. */
+export const readEslintConfig = (resolved: unknown): Omit<FileGroup, "files"> => {
+  const config = asJson(resolved)
+  // "functype:eslint-plugin-functype@2.207.0", or only the project's name for a plugin that doesn't give its own.
   const plugin = asArray(config.plugins)
     .map(String)
-    .find((entry) => entry === "functype" || entry.startsWith("functype:"))
-  const pluginVersion = plugin === undefined ? undefined : /@(\d[^@]*)$/.exec(plugin)?.[1]
+    .find((entry) => entry === "functype" || entry.includes(`:${PLUGIN}`))
+  if (plugin === undefined) return { pluginLoaded: false, typeInformation: false, rules: {} }
+  const pluginVersion = /@(\d[^@]*)$/.exec(plugin)?.[1]
   const { projectService, project } = asJson(asJson(config.languageOptions).parserOptions)
   const isOn = (option: unknown): boolean => option !== undefined && option !== null && option !== false
   return {
-    tool: "ESLint",
-    source,
-    pluginLoaded: plugin !== undefined,
+    pluginLoaded: true,
     ...(pluginVersion === undefined ? {} : { pluginVersion }),
     typeInformation: isOn(projectService) || isOn(project),
-    rules: functypeRules(config.rules),
-    overrides: [],
+    rules: functypeRules(config.rules, plugin.split(":")[0] ?? "functype"),
   }
 }
 
-/** The directory of the nearest config with one of these names, and its name. */
+/** The nearest file with one of these names, looking up from `directory`. */
 const nearestConfig = (directory: string, configNames: ReadonlyArray<string>): string | undefined =>
   ancestors(directory)
     .flatMap((candidate) => configNames.map((name) => join(candidate, name)))
@@ -169,70 +181,136 @@ const nearestConfig = (directory: string, configNames: ReadonlyArray<string>): s
 
 const SKIPPED_DIRECTORIES = ["node_modules", "dist", "lib", "build", "coverage", "test", "tests", "__tests__"]
 
-/** TypeScript source files under `directory`, leaving out tests and declarations, whose rules differ. */
-const sourceFiles = (directory: string): ReadonlyArray<string> => {
-  const entries = Try(() => readdirSync(directory, { withFileTypes: true })).fold(
+const readDirectory = (directory: string) =>
+  Try(() => readdirSync(directory, { withFileTypes: true })).fold(
     () => [],
     (found) => found,
   )
-  const files = entries
-    .filter(
-      (entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.(d|test|spec|config)\.tsx?$/.test(entry.name),
-    )
-    .map((entry) => join(directory, entry.name))
-  const nested = entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIPPED_DIRECTORIES.includes(e.name))
-    .flatMap((entry) => sourceFiles(join(directory, entry.name)))
-  return [...files, ...nested]
+
+/**
+ * TypeScript source files under `directory`. Leaves out tests, config files and declarations, whose rules differ,
+ * and packages nested inside this one, which are checked on their own.
+ */
+const filesUnder = (directory: string): ReadonlyArray<string> =>
+  readDirectory(directory).flatMap((entry) => {
+    const path = join(directory, entry.name)
+    if (entry.isFile()) {
+      const isSource = /\.([cm]ts|tsx?)$/.test(entry.name) && !/\.(d|test|spec|config)\.[cm]?tsx?$/.test(entry.name)
+      return isSource ? [path] : []
+    }
+    const isSkipped =
+      !entry.isDirectory() ||
+      entry.name.startsWith(".") ||
+      SKIPPED_DIRECTORIES.includes(entry.name) ||
+      existsSync(join(path, "package.json"))
+    return isSkipped ? [] : filesUnder(path)
+  })
+
+/** `src` when it has source files, else the whole package. */
+const sourceFiles = (directory: string): ReadonlyArray<string> => {
+  const inSrc = filesUnder(join(directory, "src"))
+  return inSrc.length > 0 ? inSrc : filesUnder(directory)
 }
 
-const failure = (tool: LintFailure["tool"], error: string): LintFailure => ({ tool, error })
+const slashed = (path: string): string => path.split(sep).join("/")
 
-const inspectOxlint = (directory: string, configFile: string): LintConfig | LintFailure => {
-  const cwd = dirname(configFile)
-  return runLinter("oxlint", directory, cwd, ["-c", configFile, "--print-config"])
-    .flatMap((printed) => Try(() => JSON.parse(printed) as unknown))
-    .fold<LintConfig | LintFailure>(
-      (error) => failure("Oxlint", error.message),
-      (printed) => readOxlintConfig(printed, relative(directory, configFile), cwd),
-    )
+const attempt = (tool: LintFailure["tool"], read: () => ReadonlyArray<FileGroup>): LintConfig | LintFailure =>
+  Try(read).fold<LintConfig | LintFailure>(
+    (error) => ({ tool, error: error.message }),
+    (groups) => ({ tool, groups }),
+  )
+
+const linterHome = (name: string, directory: string): string => {
+  const home = findLinter(name, directory)
+  if (home === undefined) throw new Error(`${name} isn't installed`)
+  return home
 }
 
-const inspectEslint = (directory: string): LintConfig | LintFailure => {
-  const inSrc = sourceFiles(join(directory, "src"))
-  const candidates = (inSrc.length > 0 ? inSrc : sourceFiles(directory)).slice(0, ESLINT_TRIES)
-  const tryNext = (files: ReadonlyArray<string>): LintConfig | LintFailure => {
-    const [file, ...rest] = files
-    if (file === undefined) return failure("ESLint", "found no TypeScript source file that it lints")
-    return runLinter("eslint", directory, directory, ["--print-config", file]).fold<LintConfig | LintFailure>(
-      (error) => failure("ESLint", error.message),
-      (printed) =>
-        // What ESLint prints for a file its config ignores.
-        printed.trim() === "undefined"
-          ? tryNext(rest)
-          : Try(() => JSON.parse(printed) as unknown).fold<LintConfig | LintFailure>(
-              (error) => failure("ESLint", error.message),
-              (config) => readEslintConfig(config, `as it applies to ${relative(directory, file)}`),
-            ),
+/** Oxlint gives each file the nearest config above it, whole: a nested config doesn't add to its parent's. */
+const inspectOxlint = (directory: string, files: ReadonlyArray<string>): LintConfig | LintFailure =>
+  attempt("Oxlint", () => {
+    const home = linterHome("oxlint", directory)
+    const { bin } = readJson(join(home, "package.json"))
+    const script = join(home, asString(bin) ?? asString(asJson(bin).oxlint) ?? "bin/oxlint")
+    const placed = files.map((file) => ({ file, configFile: nearestConfig(dirname(file), OXLINT_CONFIGS) ?? "" }))
+    const printed = Object.fromEntries(
+      [...new globalThis.Set(placed.map(({ configFile }) => configFile))].map((configFile) => {
+        const configDirectory = dirname(configFile)
+        const beside = OXLINT_CONFIGS.filter((name) => existsSync(join(configDirectory, name)))
+        if (beside.length > 1) throw new Error(`Oxlint allows one config per directory, found ${beside.join(", ")}`)
+        return [configFile, runNode([script, "-c", configFile, "--print-config"], configDirectory)]
+      }),
     )
+    return groupFiles(
+      placed.flatMap(({ file, configFile }) => {
+        const configDirectory = dirname(configFile)
+        const config = readOxlintConfig(printed[configFile], slashed(relative(configDirectory, file)), configDirectory)
+        return config === undefined ? [] : [{ file: slashed(relative(directory, file)), config }]
+      }),
+    )
+  })
+
+/**
+ * Asks ESLint for every file's config in one process, where `--print-config` takes one file. A config serializes
+ * as `--print-config` prints it. ESLint reuses the object for files with the same config, so each is sent once.
+ */
+const ESLINT_SCRIPT = `
+import { readFileSync } from "node:fs"
+const { api, cwd, files } = JSON.parse(readFileSync(0, "utf8"))
+console.log = console.info = console.error
+const loaded = await import(api)
+const ESLint = loaded.ESLint ?? loaded.default.ESLint
+const eslint = new ESLint({ cwd })
+const configs = []
+const seen = new Map()
+const placed = []
+for (const file of files) {
+  if (await eslint.isPathIgnored(file)) continue
+  const config = await eslint.calculateConfigForFile(file)
+  if (config === undefined) continue
+  if (!seen.has(config)) {
+    seen.set(config, configs.length)
+    const { plugins, rules, languageOptions } = JSON.parse(JSON.stringify(config))
+    configs.push({ plugins, rules, languageOptions: { parserOptions: languageOptions?.parserOptions } })
   }
-  return tryNext(candidates)
+  placed.push([file, seen.get(config)])
 }
+process.stdout.write(JSON.stringify({ configs, placed }))
+`
+
+const inspectEslint = (directory: string, files: ReadonlyArray<string>): LintConfig | LintFailure =>
+  attempt("ESLint", () => {
+    const home = linterHome("eslint", directory)
+    const main = asString(readJson(join(home, "package.json")).main) ?? "lib/api.js"
+    const input = JSON.stringify({ api: pathToFileURL(join(home, main)).href, cwd: directory, files })
+    const { configs, placed } = asJson(runNode(["--input-type=module", "-e", ESLINT_SCRIPT], directory, input))
+    const read = asArray(configs).map(readEslintConfig)
+    return groupFiles(
+      asArray(placed).flatMap((entry) => {
+        const [file, index] = asArray(entry)
+        const config = read[Number(index)]
+        return config === undefined ? [] : [{ file: slashed(relative(directory, String(file))), config }]
+      }),
+    )
+  })
 
 /** Each linter with a config here. The nearer config wins; a project moving between the two has both side by side. */
 const inspectLint = (directory: string): ReadonlyArray<LintConfig | LintFailure> => {
   const oxlint = nearestConfig(directory, OXLINT_CONFIGS)
   const eslint = nearestConfig(directory, ESLINT_CONFIGS)
+  const files = sourceFiles(directory)
   const depth = (file: string | undefined): number => (file === undefined ? -1 : dirname(file).length)
   return [
-    ...(oxlint !== undefined && depth(oxlint) >= depth(eslint) ? [inspectOxlint(directory, oxlint)] : []),
-    ...(eslint !== undefined && depth(eslint) >= depth(oxlint) ? [inspectEslint(directory)] : []),
+    ...(oxlint !== undefined && depth(oxlint) >= depth(eslint) ? [inspectOxlint(directory, files)] : []),
+    ...(eslint !== undefined && depth(eslint) >= depth(oxlint) ? [inspectEslint(directory, files)] : []),
   ]
 }
 
 export const inspect = (target: string): Inspection => {
   const directory = resolve(target)
-  const functypeVersion = versionIn(findPackage("functype", directory))
+  // functype's own package can check itself.
+  const isFunctype = readJson(join(directory, "package.json")).name === "functype"
+  const functypeVersion = versionIn(isFunctype ? directory : findPackage("functype", directory))
   if (functypeVersion === undefined) return { directory, otherCopies: [], lint: [] }
   const { dependencies, devDependencies } = readJson(join(directory, "package.json"))
   const otherCopies = Object.keys({ ...asJson(dependencies), ...asJson(devDependencies) })
