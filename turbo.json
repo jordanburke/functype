@@ -7,7 +7,9 @@
     "TS_BUILDS_TELEMETRY_URL",
     "TS_BUILDS_TELEMETRY_DEBUG",
     "TS_BUILDS_TELEMETRY_TRACE",
-    "DO_NOT_TRACK"
+    "DO_NOT_TRACK",
+    "CLAUDECODE",
+    "GITHUB_ACTIONS"
   ],
   "tasks": {
     "build": {
