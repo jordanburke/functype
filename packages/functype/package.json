@@ -211,7 +211,8 @@
     "functype": "./dist/cli/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "AGENTS.md"
   ],
   "sideEffects": false,
   "publishConfig": {

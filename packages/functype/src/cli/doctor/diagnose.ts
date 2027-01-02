@@ -58,6 +58,12 @@ export type Inspection = {
   /** functype companions, such as functype-log, that resolve a different functype from the project's. */
   readonly otherCopies: ReadonlyArray<{ readonly usedBy: string; readonly version: string }>
   readonly lint: ReadonlyArray<LintConfig | LintFailure>
+  /** The project's agent instructions (AGENTS.md, CLAUDE.md), when none of them names functype's own guide. */
+  readonly unlinkedInstructions?: {
+    readonly file: string
+    /** The guide's path from the folder that file is about. */
+    readonly guide: string
+  }
 }
 
 export type Finding = {
@@ -214,7 +220,7 @@ const lintFindings = (lint: LintConfig | LintFailure, functypeVersion: string): 
 }
 
 export const diagnose = (inspection: Inspection): ReadonlyArray<Finding> => {
-  const { functypeVersion, otherCopies, lint } = inspection
+  const { functypeVersion, otherCopies, lint, unlinkedInstructions } = inspection
   if (functypeVersion === undefined) {
     return [
       {
@@ -240,6 +246,15 @@ export const diagnose = (inspection: Inspection): ReadonlyArray<Finding> => {
           },
         ]
       : lint.flatMap((one) => lintFindings(one, functypeVersion))),
+    ...(unlinkedInstructions === undefined
+      ? []
+      : [
+          {
+            level: "note" as const,
+            message: `${unlinkedInstructions.file} doesn't point agents at functype's guide`,
+            fix: `Add a line to it: "Before writing functype code, read ${unlinkedInstructions.guide}."`,
+          },
+        ]),
   ]
 }
 

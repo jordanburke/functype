@@ -645,7 +645,7 @@ For pattern conversion help, examples, and API reference:
 3. **Mutating instead of transforming**
 
    ```typescript
-   // Wrong - mutates original array
+   // Wrong - toArray() returns a copy, so the 4 is lost
    const list = List([1, 2, 3])
    list.toArray().push(4)
 

@@ -28,6 +28,16 @@ npx functype --json       # JSON output for programmatic use
 npx functype doctor       # Check that the lint rules that catch lost errors are running
 ```
 
+### For AI agents
+
+The package ships a usage guide, `node_modules/functype/AGENTS.md`, that matches the installed version. Point your project's own `AGENTS.md` or `CLAUDE.md` at it:
+
+```markdown
+Before writing functype code, read node_modules/functype/AGENTS.md.
+```
+
+In a monorepo, use the path from that file to the `node_modules` that holds functype. `npx functype doctor` gives the right line when your instructions don't have it.
+
 ## Core Principles
 
 - **Zero Dependencies**: No third-party runtime dependencies — just TypeScript

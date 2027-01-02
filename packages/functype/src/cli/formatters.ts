@@ -29,7 +29,13 @@ export const formatOverview = (): string => {
   })
 
   return categoryLines
-    .concat(List(["Use: npx functype <Type> for details", "Use: npx functype interfaces for interface reference"]))
+    .concat(
+      List([
+        "Use: npx functype <Type> for details",
+        "Use: npx functype interfaces for interface reference",
+        "Guide for agents: node_modules/functype/AGENTS.md",
+      ]),
+    )
     .toArray()
     .join("\n")
 }
