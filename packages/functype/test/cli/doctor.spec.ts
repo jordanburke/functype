@@ -221,6 +221,51 @@ describe("inspect", () => {
     expect(inspect(state.dir).lint[0]).toHaveProperty("error")
   })
 
+  it("finds instructions that don't name functype's guide, up to the repository's root", () => {
+    const unlinked = (dir: string) => inspect(join(state.dir, dir)).unlinkedInstructions
+    write("AGENTS.md", "Outside the repository.")
+    write("repo/.git/HEAD", "")
+    write("repo/packages/api/package.json", {})
+    write("repo/node_modules/functype/package.json", { name: "functype", version: "2.8.0" })
+    write("repo/CLAUDE.md", "Use functype.")
+    expect(unlinked("repo/packages/api")).toBeUndefined() // this functype ships no guide
+
+    write("repo/node_modules/functype/AGENTS.md", "")
+    expect(unlinked("repo/packages/api")).toEqual({
+      file: "../../CLAUDE.md",
+      guide: "node_modules/functype/AGENTS.md",
+    })
+    const note = diagnose(inspect(join(state.dir, "repo/packages/api"))).find(({ level }) => level === "note")
+    expect(note?.fix).toContain("read node_modules/functype/AGENTS.md.")
+
+    write("repo/packages/api/AGENTS.md", "Read node_modules/functype/AGENTS.md first.")
+    expect(unlinked("repo/packages/api")).toBeUndefined()
+    rmSync(join(state.dir, "repo/packages/api/AGENTS.md"))
+    rmSync(join(state.dir, "repo/CLAUDE.md"))
+    expect(unlinked("repo/packages/api")).toBeUndefined() // no instructions, so nothing to link from
+  })
+
+  it("names the guide where it is installed, as a path from the instructions in a monorepo", () => {
+    const guide = () => inspect(join(state.dir, "packages/api")).unlinkedInstructions
+    const install = (at: string): void => {
+      write(`${at}/functype/package.json`, { name: "functype", version: "2.8.0" })
+      write(`${at}/functype/AGENTS.md`, "")
+    }
+    write(".git/HEAD", "")
+    write("packages/api/package.json", {})
+    write(".claude/CLAUDE.md", "")
+    install("packages/api/node_modules")
+    expect(guide()).toEqual({
+      file: "../../.claude/CLAUDE.md",
+      guide: "packages/api/node_modules/functype/AGENTS.md",
+    })
+
+    rmSync(join(state.dir, "packages/api/node_modules"), { recursive: true })
+    install("node_modules")
+    write("packages/api/AGENTS.md", "")
+    expect(guide()).toEqual({ file: "AGENTS.md", guide: "../../node_modules/functype/AGENTS.md" })
+  })
+
   it("reports two Oxlint configs in one directory, which Oxlint refuses", () => {
     linter("oxlint", printing(oxlintConfig))
     write("oxlint.config.ts", "")

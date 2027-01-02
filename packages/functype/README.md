@@ -29,6 +29,16 @@ npx functype doctor       # Check that the lint rules that catch lost errors are
 npx functype upgrade --from 2.3.0  # After an upgrade: what changed, and which lines to look at
 ```
 
+### For AI agents
+
+The package ships a usage guide, `node_modules/functype/AGENTS.md`, that matches the installed version. Point your project's own `AGENTS.md` or `CLAUDE.md` at it:
+
+```markdown
+Before writing functype code, read node_modules/functype/AGENTS.md.
+```
+
+In a monorepo, use the path from that file to the `node_modules` that holds functype. `npx functype doctor` gives the right line when your instructions don't have it.
+
 ## Core Principles
 
 - **Zero Dependencies**: No third-party runtime dependencies — just TypeScript

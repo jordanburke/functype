@@ -37,13 +37,17 @@ const ancestors = (directory: string): ReadonlyArray<string> => {
 }
 
 /**
- * The installed package `name` as code in `from` would load it. Walks `node_modules` by hand, because
+ * Where the package `name` is installed, as code in `from` would load it. Walks `node_modules` by hand, because
  * `require.resolve` refuses a package.json that `exports` leaves out, which functype's does.
  */
-const findPackage = (name: string, from: string): string | undefined => {
-  const found = ancestors(from)
+const locatePackage = (name: string, from: string): string | undefined =>
+  ancestors(from)
     .map((directory) => join(directory, "node_modules", name))
     .find((candidate) => existsSync(join(candidate, "package.json")))
+
+/** Like {@link locatePackage}, with links followed, as pnpm links each package into `node_modules`. */
+const findPackage = (name: string, from: string): string | undefined => {
+  const found = locatePackage(name, from)
   return found === undefined ? undefined : realpathSync(found)
 }
 
@@ -315,11 +319,41 @@ const inspectLint = (directory: string): ReadonlyArray<LintConfig | LintFailure>
   ]
 }
 
+const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"]
+
+/** From `directory` up to the repository's root, where an agent looks for instructions. */
+const withinRepository = (directory: string): ReadonlyArray<string> => {
+  const all = ancestors(directory)
+  const root = all.findIndex((one) => existsSync(join(one, ".git")))
+  return root === -1 ? [directory] : all.slice(0, root + 1)
+}
+
+/** The nearest instructions file, unless one of them already names the guide or this functype ships none. */
+const findUnlinkedInstructions = (directory: string): Inspection["unlinkedInstructions"] => {
+  const functype = locatePackage("functype", directory)
+  if (functype === undefined || !existsSync(join(functype, "AGENTS.md"))) return undefined
+  const files = withinRepository(directory)
+    .flatMap((one) => INSTRUCTIONS.map((name) => join(one, name)))
+    .filter((file) => existsSync(file))
+  const linked = files.some((file) =>
+    Try(() => readFileSync(file, "utf8").includes("functype/AGENTS.md")).getOrElse(() => false),
+  )
+  const nearest = files[0]
+  if (linked || nearest === undefined) return undefined
+  // An agent reads a path from the project the file is about, which for .claude/CLAUDE.md is the folder above.
+  const project = dirname(nearest.replace(/([\\/])\.claude[\\/]CLAUDE\.md$/, "$1CLAUDE.md"))
+  return {
+    file: slashed(relative(directory, nearest)),
+    guide: slashed(relative(project, join(functype, "AGENTS.md"))),
+  }
+}
+
 export const inspect = (target: string): Inspection => {
   const directory = resolve(target)
   // functype's own package can check itself.
   const isFunctype = readJson(join(directory, "package.json")).name === "functype"
-  const functypeVersion = versionIn(isFunctype ? directory : findPackage("functype", directory))
+  const functype = isFunctype ? directory : findPackage("functype", directory)
+  const functypeVersion = versionIn(functype)
   if (functypeVersion === undefined) return { directory, otherCopies: [], lint: [] }
   const { dependencies, devDependencies } = readJson(join(directory, "package.json"))
   const otherCopies = Object.keys({ ...asJson(dependencies), ...asJson(devDependencies) })
@@ -329,5 +363,12 @@ export const inspect = (target: string): Inspection => {
       const version = home === undefined ? undefined : versionIn(findPackage("functype", home))
       return version === undefined || version === functypeVersion ? [] : [{ usedBy, version }]
     })
-  return { directory, functypeVersion, otherCopies, lint: inspectLint(directory) }
+  const unlinkedInstructions = isFunctype ? undefined : findUnlinkedInstructions(directory)
+  return {
+    directory,
+    functypeVersion,
+    otherCopies,
+    lint: inspectLint(directory),
+    ...(unlinkedInstructions === undefined ? {} : { unlinkedInstructions }),
+  }
 }
