@@ -1,7 +1,9 @@
 /**
- * A Stack keeps its items in linked blocks of 32, so push and pop cost the same at any size. These tests
+ * A Stack keeps its items in nested blocks of 32, so push and pop cost the same at any size. These tests
  * check it against a plain array around the block edges, and that equal Stacks still compare equal.
  */
+import { isDeepStrictEqual } from "node:util"
+
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 
@@ -12,18 +14,21 @@ const pushAll = (items: readonly number[]): Stack<number> =>
   items.reduce<Stack<number>>((stack, item) => stack.push(item), Stack.empty<number>())
 
 describe("Stack blocks", () => {
-  it.each([0, 1, 31, 32, 33, 63, 64, 65, 200])("holds %s items, however it was built", (n) => {
-    const items = range(n)
-    for (const stack of [Stack(items), Stack.of(...items), pushAll(items), pushAll(range(n + 40)).map((x) => x)]) {
-      const trimmed = range(stack.size - n).reduce<Stack<number>>((s) => s.pop()[0], stack)
-      expect(trimmed.toArray()).toEqual(items)
-      expect(trimmed.size).toBe(n)
-      expect(trimmed.isEmpty).toBe(n === 0)
-      expect(trimmed.peek().orUndefined()).toBe(items[n - 1])
-      expect(trimmed).toEqual(Stack(items))
-      expect(JSON.parse(JSON.stringify(trimmed))).toEqual({ "@functype": "Stack", _tag: "Stack", value: items })
-    }
-  })
+  it.each([0, 1, 31, 32, 33, 63, 64, 65, 1024, 1055, 1056, 1057, 1088, 1089, 33_825])(
+    "holds %s items, however it was built",
+    (n) => {
+      const items = range(n)
+      for (const stack of [Stack(items), Stack.of(...items), pushAll(items), pushAll(range(n + 40)).map((x) => x)]) {
+        const trimmed = range(stack.size - n).reduce<Stack<number>>((s) => s.pop()[0], stack)
+        expect(trimmed.toArray()).toEqual(items)
+        expect(trimmed.size).toBe(n)
+        expect(trimmed.isEmpty).toBe(n === 0)
+        expect(trimmed.peek().orUndefined()).toBe(items[n - 1])
+        expect(trimmed).toEqual(Stack(items))
+        expect(JSON.parse(JSON.stringify(trimmed))).toEqual({ "@functype": "Stack", _tag: "Stack", value: items })
+      }
+    },
+  )
 
   it("matches an array through any run of pushes and pops", () => {
     const steps = fc.array(
@@ -58,6 +63,31 @@ describe("Stack blocks", () => {
     expect(a.toArray()).toEqual([...range(64), -1])
     expect(b.toArray()).toEqual([...range(64), -2])
     expect(c.push(-3).toArray()).toEqual([...range(63), -3])
+  })
+
+  it("matches an array while crossing where the blocks gain a level", () => {
+    for (const start of [1040, 33_810]) {
+      const grown = range(40).reduce<Stack<number>>((s, i) => s.push(start + i), Stack(range(start)))
+      expect(grown.toArray()).toEqual(range(start + 40))
+      expect(grown).toEqual(Stack(range(start + 40)))
+      const shrunk = range(60).reduce<Stack<number>>((s) => s.pop()[0], grown)
+      expect(shrunk.toArray()).toEqual(range(start - 20))
+      expect(shrunk).toEqual(Stack(range(start - 20)))
+    }
+  })
+
+  it("compares a million items without overflowing the call stack", () => {
+    const items = range(1_000_000)
+    expect(isDeepStrictEqual(Stack(items), Stack(items).push(1).pop()[0])).toBe(true)
+    expect(isDeepStrictEqual(Stack(items), Stack([-1, ...items.slice(1)]))).toBe(false)
+  })
+
+  it("gives a new array each time, which doesn't reach the Stack", () => {
+    for (const n of [3, 40]) {
+      const stack = Stack(range(n))
+      stack.toArray().push(-1)
+      expect(stack.toArray()).toEqual(range(n))
+    }
   })
 
   it("keeps array items whole", () => {

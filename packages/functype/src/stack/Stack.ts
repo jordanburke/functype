@@ -15,6 +15,9 @@ import { reduceRightWiden, reduceWiden, type Widen } from "@/typeclass"
 import type { Type } from "@/types"
 import type { Valuable } from "@/valuable/Valuable"
 
+import type { Blocks } from "./blocks"
+import * as blocks from "./blocks"
+
 /**
  * Stack data structure - Last In, First Out (LIFO)
  * Implements the Traversable interface for working with ordered collections
@@ -108,47 +111,30 @@ export type Stack<A extends Type> = {
   Foldable<A> &
   Matchable<A[], "Empty" | "NonEmpty">
 
-/** How many items a Stack keeps in one array. A push copies at most this many, whatever the Stack's size. */
-const BLOCK = 32
-
-/** A full block of items under the top ones, bottom first. Nothing changes it once built. */
-type Block<A extends Type> = {
-  readonly items: readonly A[]
-  readonly below: Block<A> | undefined
-  /** How many items this block and those below it hold */
-  readonly size: number
-}
-
 /**
- * A Stack's own data: its tag, its top items, bottom first, and the full blocks below them. A Stack of up
- * to {@link BLOCK} items holds them all in `value`.
- *
- * Blocks make push and pop cost the same at any size, because Stacks share what lies below. Only the top
- * one is ever part full, so Stacks with the same items have the same blocks, and a deep comparison finds
- * them equal. It recurses once per block: with one item per block, a large Stack would overflow it.
+ * A Stack's own data: its tag, its top items, bottom first, and the blocks below them (see `blocks.ts`).
+ * A Stack of up to 32 items holds them all in `value`.
  * @internal
  */
 type StackOf<A extends Type> = Stack<A> & {
   readonly value: readonly A[]
-  readonly below: Block<A> | undefined
+  readonly below: Blocks<readonly A[]> | undefined
 }
 
-/* eslint-disable functional/immutable-data, functional/no-let -- these build fresh arrays and walk the blocks in a loop, since recursion would overflow on a large Stack; wrap fills in the Stack it just created */
+const blocksOf = <A extends Type>({ value, below }: StackOf<A>): Blocks<A> => ({ items: value, below })
 
 /** Every item, bottom first. The array may be the Stack's own, so don't change it or hand it out. */
-const itemsOf = <A extends Type>({ value, below }: StackOf<A>): readonly A[] => {
-  if (below === undefined) return value
-  const blocks: Array<readonly A[]> = [value]
-  for (let block: Block<A> | undefined = below; block !== undefined; block = block.below) blocks.push(block.items)
-  return blocks.reverse().flat() as A[]
-}
+const itemsOf = <A extends Type>(stack: StackOf<A>): readonly A[] => blocks.itemsOf(blocksOf(stack))
+
+/** Every item, bottom first, in an array of its own. */
+const copyOf = <A extends Type>(stack: StackOf<A>): A[] => blocks.copyOf(blocksOf(stack))
 
 /** Every Stack shares these methods (#276 §14). `itemsOf(this)` is its items, bottom first. */
 const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   [Symbol.toStringTag]: "Stack",
 
   get size() {
-    return this.value.length + (this.below?.size ?? 0)
+    return blocks.sizeOf(blocksOf(this))
   },
 
   get isEmpty() {
@@ -174,20 +160,15 @@ const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   },
 
   push<B extends Type>(item: B): Stack<A | B> {
-    const { value, below } = this
-    return value.length < BLOCK
-      ? wrap<A | B>([...value, item], below)
-      : wrap<A | B>([item], { items: value, below, size: this.size })
+    return wrap(blocks.push<A | B>(blocksOf(this), item))
   },
 
   pop(): [Stack<A>, Option<A>] {
-    const { value, below } = this
+    const { value } = this
     if (value.length === 0) {
       return [this, Option<A>(null)]
     }
-    const rest =
-      value.length === 1 && below !== undefined ? wrap(below.items, below.below) : wrap(value.slice(0, -1), below)
-    return [rest, Option<A>(value[value.length - 1])]
+    return [wrap(blocks.pop(blocksOf(this))), Option<A>(value[value.length - 1])]
   },
 
   peek() {
@@ -218,7 +199,7 @@ const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   },
 
   toArray() {
-    return [...itemsOf(this)]
+    return copyOf(this)
   },
 
   toString() {
@@ -238,19 +219,19 @@ const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   },
 
   match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S {
-    return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty([...itemsOf(this)])
+    return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty(copyOf(this))
   },
 
   toValue() {
-    return { _tag: "Stack" as const, value: [...itemsOf(this)] }
+    return { _tag: "Stack" as const, value: copyOf(this) }
   },
 
   toJSON() {
-    return { "@functype": "Stack" as const, _tag: "Stack" as const, value: [...itemsOf(this)] }
+    return { "@functype": "Stack" as const, _tag: "Stack" as const, value: copyOf(this) }
   },
 
   pipe<U>(f: (value: A[]) => U): U {
-    return f([...itemsOf(this)])
+    return f(copyOf(this))
   },
 
   serialize() {
@@ -258,28 +239,24 @@ const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   },
 })
 
+/* eslint-disable functional/immutable-data -- fills in the Stack it just created */
+
 /**
- * Builds a Stack from its top items, an array it now owns, and the blocks below them. Frozen only in development (`NODE_ENV=development` or `FUNCTYPE_FREEZE=1`; see `internal/freeze.ts`): in production the types mark its fields read-only, eslint-plugin-functype's no-container-mutation reports a write through a cast, and freezing was most of what building one cost.
+ * Builds a Stack from its blocks. Frozen only in development (`NODE_ENV=development` or `FUNCTYPE_FREEZE=1`; see `internal/freeze.ts`): in production the types mark its fields read-only, eslint-plugin-functype's no-container-mutation reports a write through a cast, and freezing was most of what building one cost.
  */
-const wrap = <A extends Type>(value: readonly A[], below?: Block<A>): Stack<A> => {
+const wrap = <A extends Type>({ items, below }: Blocks<A>): Stack<A> => {
   // The one cast: a prototype checked at the opaque A works for every A.
   const stack = Object.create(StackProto) as Mutable<StackOf<A>>
   stack._tag = "Stack"
-  stack.value = value
+  stack.value = items
   stack.below = below
   return freezeInDevelopment(stack)
 }
 
-/** Builds a Stack from any number of items, bottom first. It may keep the array, so nothing may change it afterwards. */
-const fromItems = <A extends Type>(items: readonly A[]): Stack<A> => {
-  if (items.length <= BLOCK) return wrap(items)
-  const top = Math.floor((items.length - 1) / BLOCK) * BLOCK
-  let below: Block<A> | undefined = undefined
-  for (let end = BLOCK; end <= top; end += BLOCK) below = { items: items.slice(end - BLOCK, end), below, size: end }
-  return wrap(items.slice(top), below)
-}
+/* eslint-enable functional/immutable-data */
 
-/* eslint-enable functional/immutable-data, functional/no-let */
+/** Builds a Stack from any number of items, bottom first. It may keep the array, so nothing may change it afterwards. */
+const fromItems = <A extends Type>(items: readonly A[]): Stack<A> => wrap(blocks.fromItems(items))
 
 /** Copies `values`, so a later change to the caller's array can't reach the Stack. */
 const StackConstructor = <A extends Type>(values: readonly A[] = []): Stack<A> => fromItems([...values])
@@ -295,7 +272,7 @@ const StackCompanion = {
    * Creates an empty stack
    * @returns An empty Stack instance
    */
-  empty: <A extends Type>(): Stack<A> => wrap<A>([]),
+  empty: <A extends Type>(): Stack<A> => fromItems<A>([]),
 
   /**
    * Creates a Stack from values, like `Stack([...values])`
