@@ -23,7 +23,7 @@ const MODULE_DOCS: Readonly<Record<string, ReadonlyArray<string> | { readonly in
   decoder: ["Decoder", "DecoderError"],
   do: ["Do"],
   either: ["Either"],
-  error: ["TypedError", "Validation"],
+  error: ["Tagged", "TypedError", "Validation"],
   extractable: { internal: "typeclass interface — documented under `npx functype interfaces`" },
   fetch: ["Http", "HttpError"],
   foldable: { internal: "typeclass interface — documented under `npx functype interfaces`" },

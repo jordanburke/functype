@@ -516,6 +516,9 @@ const LazyListCompanion = {
    * Create a LazyList from a seed: `f` returns `Some([element, nextState])` to go on, or `None` to end.
    * `f` runs only when an element is pulled, and each traversal starts again from `seed`. If `f` never
    * returns `None`, the list is infinite. For async steps, use `IO.iterate`.
+   *
+   * `done ? None() : Some([a, next])` doesn't compile, because a bare `None()` has no element type. Write
+   * `Option(done ? undefined : [a, next])`, or `None<never>()`.
    * @example
    * LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined))
    *   .toArray() // [1, 2, 4, 8, 16, 32, 64]

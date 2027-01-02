@@ -132,5 +132,6 @@ const result = Obj({ a: 1, b: 2, c: 3 })
 | `Obj(data)`              | Create from plain object         |
 | `Obj.of(data)`           | Create from plain object (alias) |
 | `Obj.empty()`            | Create empty Obj                 |
+| `Obj.fromKeys(keys, f)`  | Typed record, one entry per key  |
 | `Obj.fromJSON(json)`     | Deserialize from JSON            |
 | `Obj.fromBinary(binary)` | Deserialize from base64          |

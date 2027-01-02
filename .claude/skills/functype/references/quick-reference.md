@@ -44,7 +44,7 @@ byId.contains(Tuple(["a", 1])) // whole entry, value compared with ===
 | Map      | `Map([[k, v], ...])`, `.of()`, `.empty()`                       | `Map.of(["a", 1])`, `Map.empty()`                                                          |
 | Lazy     | `Lazy(() => expression)`                                        | `Lazy(() => expensiveComputation())`                                                       |
 | IO       | `IO.sync()`, `IO.succeed()`, `IO.fail()`                        | `IO.sync(() => value)`, `IO.succeed(42)`                                                   |
-| Tuple    | `Tuple(...values)`                                              | `Tuple(42, "hello")`, `Tuple(1, 2, 3)`                                                     |
+| Tuple    | `Tuple([...])`, `.of()`                                         | `Tuple([42, "hello"])`, `Tuple.of(1, 2, 3)`                                                |
 | Stack    | `Stack.of()`, `Stack.empty()`                                   | `Stack.of(1, 2, 3)`, `Stack.empty<number>()`                                               |
 | LazyList | `LazyList(array)`, `.of()`, `.empty()`                          | `LazyList([1, 2])`, `LazyList.of(1, 2, 3)`                                                 |
 | Http     | `Http.get(url, { decode }?)`, `.post()`, `.client(config)`      | `Http.get("/api/users", { decode: Decoder.fromThrowing((d) => schema.parse(d)) })`, `Http.client({ baseUrl })` |
@@ -64,6 +64,8 @@ byId.contains(Tuple(["a", 1])) // whole entry, value compared with ===
 | Filter (Option)       | `filter(predicate)`               | `Option(value).filter(x => x > 0)`                     |
 | Filter (Try)          | `filterOrElse(p, v => Error)`     | `Try.success(n).filterOrElse(x => x > 0, () => new Error("non-positive"))` |
 | Filter (Either)       | `filterOrElse(p, v => L2)`        | `Right(n).filterOrElse(x => x > 0, x => "non-pos:" + x)` |
+| Error (Try)           | `mapError(e => Error)`            | `Try(f).mapError(e => new Error("load", { cause: e }))` |
+| Side effect           | `tap(fn)`, `tapError(fn)` (Try)   | `Try(f).tapError(() => cleanup()).orThrow()`           |
 | Combine values        | `ap(wrappedFn)`                   | `Option(5).ap(Option(x => x * 2))`                     |
 
 ## Extraction
@@ -516,16 +518,15 @@ bootDiagnostics({
 
 ## Tuple Operations
 
-| Operation        | Method             | Example                                |
-| ---------------- | ------------------ | -------------------------------------- |
-| Create           | `Tuple(...values)` | `Tuple(42, "hello")`                   |
-| First element    | `first()`          | `pair.first()`                         |
-| Second element   | `second()`         | `pair.second()`                        |
-| Transform first  | `mapFirst(fn)`     | `pair.mapFirst(x => x * 2)`            |
-| Transform second | `mapSecond(fn)`    | `pair.mapSecond(s => s.toUpperCase())` |
-| Swap elements    | `swap()`           | `pair.swap()`                          |
-| Apply function   | `apply(fn)`        | `pair.apply((a, b) => a + b)`          |
-| Concatenate      | `concat(other)`    | `pair.concat(Tuple(true))`             |
+| Operation       | Method               | Example                                          |
+| --------------- | -------------------- | ------------------------------------------------ |
+| Create          | `Tuple.of(...values)` | `Tuple.of(42, "hello")`, `Tuple(pairArray)`     |
+| Read an element | `get(index)`         | `pair.get(0)` (typed per position)               |
+| Replace one     | `with(index, value)` | `pair.with(1, true)` (new Tuple, new type)       |
+| Transform       | `map(fn)`            | `pair.map(([n, s]) => [s, n])` (fn gets the array) |
+| To an array     | `toArray()`          | `const [n, s] = pair.toArray()`                  |
+
+Use `Tuple.of(...)` for literal values. `Tuple([42, "hello"])` is typed as a plain array, `Tuple<(string | number)[]>`, so `get` and `with` lose the type of each position.
 
 ## Stack Operations
 

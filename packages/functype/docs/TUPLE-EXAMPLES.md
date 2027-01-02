@@ -15,8 +15,8 @@ Our enhanced `Tuple` implementation leverages modern TypeScript features:
 ```typescript
 import { Tuple } from "@/tuple"
 
-// Create a tuple with mixed types
-const personTuple = Tuple(["John Doe", 42, true])
+// Create a tuple with mixed types. Use `of`: `Tuple([...])` types a literal as a plain array
+const personTuple = Tuple.of("John Doe", 42, true)
 
 // Access values with type safety
 const name = personTuple.get(0) // Type is string
@@ -25,6 +25,12 @@ const active = personTuple.get(2) // Type is boolean
 
 // Transform the tuple
 const mapped = personTuple.map((values) => values.map((x) => (typeof x === "number" ? x * 2 : x)))
+```
+
+### Replacing an Element
+
+```typescript
+const updated = personTuple.with(1, "thirty") // Tuple<[string, string, boolean]>
 ```
 
 ### Preserving Literal Types

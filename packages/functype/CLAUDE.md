@@ -239,6 +239,7 @@ Option(value)                // wrap value (None if null/undefined)
 Option.none()                // explicit None
 option.map(fn).getOrElse(() => fallback) // lazy default, runs only on None
 option.orElse(() => otherOption) // lazy fallback to another Option
+option.tap(fn)               // side effect on Some, returns the same Option
 Option.sequence(opts)        // Option<T>[] → Option<T[]> (None if any None)
 Option.traverse(arr, f)      // T[] → (T => Option<U>) → Option<U[]>
 // Since 2.0 the names match Scala, cats, fp-ts and Effect, and both take a thunk (Scala's by-name, as a function):
@@ -262,6 +263,8 @@ Try.failure(error)           // direct Failure (Error or string)
 Try.fromPromise(promise)     // async: Promise<T> → Promise<Try<T>>
 try_.recover(e => fallback)  // map over failure
 try_.recoverWith(e => Try.success(alt)) // flatMap over failure
+try_.mapError(e => new Error("...", { cause: e })) // replace the error
+try_.tap(fn) / try_.tapError(fn) // side effect on one branch; a throw in fn becomes the Failure
 try_.filterOrElse(p, v => new Error("...")) // Success→Failure when predicate fails (no manual throw)
 try_.toEither(left)          // → Either<L, T>; Failure → Left(left)
 try_.toEither(e => buildL(e))// → Either<L, T>; Failure → Left(buildL(error)) — preserves cause
@@ -273,6 +276,8 @@ IO.sync(() => value)         // wrap sync computation
 IO.async(() => promise)      // wrap async computation
 IO.succeed(42)               // pure success value
 IO.fail(new MyError())       // pure failure value
+const NotFound = Tagged<NotFound>("NotFound") // constructor + guard for { _tag: "NotFound", id }
+IO.fail(NotFound({ id })).catchTag(NotFound.tag, (e) => IO.succeed(e.id))
 IO.tryPromise({              // promise with error mapping
   try: () => fetch(url),
   catch: (e) => new NetworkError(e)

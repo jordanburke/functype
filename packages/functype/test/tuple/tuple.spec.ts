@@ -1,4 +1,4 @@
-import { describe, expect, test, it } from "vitest"
+import { describe, expect, expectTypeOf, it, test } from "vitest"
 
 import { Tuple } from "@/tuple"
 
@@ -167,6 +167,59 @@ describe("Tuple", () => {
     it("should handle nested objects", () => {
       const tuple = Tuple([{ a: 1 }, [1, 2, 3], null])
       expect(tuple.toString()).toBe("Tuple([object Object], 1,2,3, null)")
+    })
+  })
+
+  describe("with", () => {
+    const row = Tuple.of(1, "a", true)
+
+    it("replaces one element, and its type", () => {
+      const next = row.with(1, 42)
+      expect(next.toArray()).toEqual([1, 42, true])
+      expectTypeOf(next).toEqualTypeOf<Tuple<[number, number, boolean]>>()
+      expect(row.toArray()).toEqual([1, "a", true])
+    })
+
+    it("replaces a hole left by a sparse array", () => {
+      // eslint-disable-next-line no-sparse-arrays
+      expect(
+        Tuple([1, , 3] as (number | undefined)[])
+          .with(1, 2)
+          .toArray(),
+      ).toEqual([1, 2, 3])
+    })
+
+    it("gives each position a union when the index is one", () => {
+      const index = 0 as 0 | 1
+      expectTypeOf(row.with(index, null)).toEqualTypeOf<Tuple<[number | null, string | null, boolean]>>()
+    })
+
+    it("takes any number for an array of unknown length", () => {
+      const list = Tuple.from<number[]>([1, 2])
+      expectTypeOf(list.with(1, "b")).toEqualTypeOf<Tuple<(number | string)[]>>()
+    })
+
+    it("keeps the old types of a Tuple with a rest element", () => {
+      const rest = Tuple.from<[string, ...number[]]>(["a", 1])
+      expectTypeOf(rest.with(0, true)).toEqualTypeOf<Tuple<[string | boolean, ...(number | boolean)[]]>>()
+    })
+
+    it("rejects an index outside the Tuple at compile time", () => {
+      // @ts-expect-error -- there is no position 3
+      expect(() => row.with(3, 0)).toThrow(RangeError)
+      // @ts-expect-error -- a negative index is not a position
+      expect(() => row.with(-1, 0)).toThrow(RangeError)
+      // @ts-expect-error -- an empty Tuple has no positions
+      expect(() => Tuple.empty().with(0, 0)).toThrow(RangeError)
+    })
+
+    it.each([Number.NaN, 0.5, -1, 2, Infinity])("throws a RangeError for index %s", (index) => {
+      expect(() => Tuple.from<number[]>([1, 2]).with(index, 0)).toThrow(RangeError)
+    })
+
+    it("keeps Tuple covariant", () => {
+      const wide: Tuple<[number | string, string, boolean]> = row
+      expect(wide.length).toBe(3)
     })
   })
 })

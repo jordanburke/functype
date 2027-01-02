@@ -115,6 +115,25 @@ export interface TryBase<out T>
    */
   match<R, S = R>(patterns: { Success: (value: T) => R | Sibling<S>; Failure: (error: Error) => S | Sibling<R> }): R | S
   /**
+   * Runs `f` with the value of a Success, for its side effect, and returns this Try. On a Failure, `f`
+   * doesn't run. If `f` throws, the result is a Failure with that error, as with `map`.
+   */
+  tap(f: (value: T) => void): Try<T>
+  /**
+   * Runs `f` with the error of a Failure, for its side effect, and returns this Try. On a Success, `f`
+   * doesn't run. If `f` throws, its error replaces the original one, as a failed release does in
+   * `IO.bracket`.
+   * @example
+   * // Clean up after a failure, then throw the original error
+   * Try(() => fill(file)).tapError(() => remove(file)).orThrow()
+   */
+  tapError(f: (error: Error) => void): Try<T>
+  /**
+   * Replaces the error of a Failure with the one `f` returns. A Success passes unchanged. If `f`
+   * throws, the result is a Failure with that error.
+   */
+  mapError(f: (error: Error) => Error): Try<T>
+  /**
    * Recovers from a Failure by applying a function to the error, returning a new Try.
    * The recovery value may be a wider type; the result is `Try<T | U>`, matching
    * Scala's `recover[U >: T]` shape so Try stays covariant in T.
@@ -218,6 +237,20 @@ const SuccessProto = define<SuccessOf<A>>()("Success", {
   },
   match(patterns) {
     return patterns.Success(this.value)
+  },
+  tap(f) {
+    try {
+      f(this.value)
+      return this
+    } catch (e) {
+      return Failure(toError(e))
+    }
+  },
+  tapError() {
+    return this
+  },
+  mapError() {
+    return this
   },
   recover() {
     return this
@@ -337,6 +370,24 @@ const FailureProto = define<FailureOf<A>>()("Failure", {
   },
   match(patterns) {
     return patterns.Failure(this.error)
+  },
+  tap() {
+    return this
+  },
+  tapError(f) {
+    try {
+      f(this.error)
+      return this
+    } catch (e) {
+      return Failure(toError(e))
+    }
+  },
+  mapError(f) {
+    try {
+      return Failure(f(this.error))
+    } catch (e) {
+      return Failure(toError(e))
+    }
   },
   recover(f) {
     return Try(() => f(this.error))

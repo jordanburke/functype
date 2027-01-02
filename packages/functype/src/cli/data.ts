@@ -40,7 +40,7 @@ export const TYPES: Record<string, TypeData> = {
     interfaces: mergeInterfaces("Option"),
     methods: {
       create: ["Option(v)", "Option.none()", "Some(v)", "None()"],
-      transform: [".map(f)", ".flatMap(f)", ".filter(p)", ".ap(ff)", ".orElse(() => alt)"],
+      transform: [".map(f)", ".flatMap(f)", ".filter(p)", ".ap(ff)", ".orElse(() => alt)", ".tap(f)"],
       extract: [
         ".fold(n, s)",
         ".foldAsync(n, s)",
@@ -96,7 +96,16 @@ export const TYPES: Record<string, TypeData> = {
         "Try.fromPromise(p)",
         "Try.async(() => Promise<T>)",
       ],
-      transform: [".map(f)", ".flatMap(f)", ".recover(f)", ".recoverWith(f)", ".orElse(() => alt)"],
+      transform: [
+        ".map(f)",
+        ".flatMap(f)",
+        ".recover(f)",
+        ".recoverWith(f)",
+        ".mapError(f)",
+        ".tap(f)",
+        ".tapError(f)",
+        ".orElse(() => alt)",
+      ],
       extract: [
         ".fold(f, s)",
         ".foldAsync(f, s)",
@@ -204,7 +213,7 @@ export const TYPES: Record<string, TypeData> = {
     // doesn't appear in extends; Obj declares its own map and flatMap inline.
     interfaces: mergeInterfaces("Obj", "KVTraversable", "Foldable", "Matchable", "Extractable", "Serializable"),
     methods: {
-      create: ["Obj({...})", "Obj.of({...})", "Obj.empty()"],
+      create: ["Obj({...})", "Obj.of({...})", "Obj.fromKeys(keys, f)", "Obj.empty()"],
       transform: [
         ".set(k, v)",
         ".assign(partial)",
@@ -480,7 +489,7 @@ export const TYPES: Record<string, TypeData> = {
     methods: {
       create: ["Tuple([a, b, ...])", "Tuple.of(a, b, ...)", "Tuple.fromJSON(json)"],
       extract: [".get(i)", ".length", ".toArray()", ".toJSON()"],
-      transform: [".map(f)"],
+      transform: [".with(i, v)", ".map(f)"],
     },
   },
 
@@ -614,6 +623,17 @@ export const TYPES: Record<string, TypeData> = {
         "beforeRequest: (req) => IO<never, HttpError, HttpRequestView>",
         "afterResponse: (HttpResponse<unknown>) => IO<never, HttpError, HttpResponse<unknown>> — success path only; refresh-on-401 uses .catchTag",
       ],
+    },
+  },
+
+  Tagged: {
+    description:
+      "Constructor and type guard for a tagged plain object, such as a typed error, with no class. Works with IO.catchTag.",
+    interfaces: [],
+    methods: {
+      create: ['const NotFound = Tagged<NotFound>("NotFound")', "NotFound({ id })"],
+      check: ["NotFound.is(value)"],
+      extract: ["NotFound.tag"],
     },
   },
 
@@ -842,7 +862,7 @@ export const CATEGORIES = {
   Collection: ["List", "Set", "Map", "LazyList", "Tuple", "Stack"],
   Effect: ["IO", "Exit", "Http", "HttpError", "Decoder", "DecoderError"],
   Utility: ["Lazy", "Cond", "Match", "Do", "Ref", "Brand", "ValidatedBrand", "Wire", "invariant", "TracedOption"],
-  Validation: ["TypedError", "Validation"],
+  Validation: ["Tagged", "TypedError", "Validation"],
   Serialization: ["Serialization", "SerializedError"],
   Service: ["Logger", "Tracer", "SpanTracer"],
 }

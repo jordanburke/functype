@@ -1901,16 +1901,44 @@ const result = Try(() => readConfig())
   .flatMap((db) => Try(() => db.query("SELECT * FROM users")))
   .recover(() => []); // Return empty array on any failure
 
-// Transform errors: Try has no mapFailure, so recover into a new Failure
-Try(() => riskyCall()).recoverWith((err) =>
-  Try.failure(new CustomError(err.message)),
-);
+// Transform errors
+Try(() => riskyCall()).mapError((err) => new CustomError(err.message));
 
 // Filter with predicate
 Try(() => parseInt(input)).filterOrElse(
   (n) => n > 0,
   () => new Error("Must be positive"),
 );
+```
+
+## Side Effects and Cleanup
+
+`tap` runs on a Success and `tapError` on a Failure. Both return the same Try. If the callback throws, that error becomes the Failure.
+
+```typescript
+// Clean up after a failure only, then throw the original error
+Try(() => riskyCall())
+  .tapError((error) => console.error(error.message))
+  .orThrow();
+```
+
+For cleanup that runs on success too, use `IO.bracket` with `runSync()`. It rethrows what `use` threw, and gives an `Either` otherwise:
+
+```typescript
+import { IO } from "functype/io";
+
+declare const open: () => {
+  readonly read: () => string;
+  readonly close: () => void;
+};
+
+const text = IO.bracket(
+  IO.sync(() => open()),
+  (file) => IO.sync(() => file.read()),
+  (file) => IO.sync(() => file.close()),
+)
+  .runSync()
+  .orThrow();
 ```
 
 ## Do-Notation
@@ -2102,7 +2130,7 @@ const result = Do(function* () {
 
 ## LazyList
 
-`LazyList` has the same operations, run only as elements are pulled, so it can be infinite.
+`LazyList` runs `map`, `flatMap`, `filter`, `take`, `drop`, `zip`, `concat` and `distinct` only as elements are pulled, so it can be infinite.
 
 ```typescript
 import { LazyList, Option } from "functype";
@@ -2115,6 +2143,8 @@ LazyList.iterate(0, (n) => n + 1)
 // From a state: Some([element, nextState]) to go on, None to end
 LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined)).toArray(); // [1, 2, 4, 8, 16, 32, 64]
 ```
+
+In `unfold`, a bare `None()` has no element type and doesn't compile. Use `Option(...)` as above, or `None<never>()`.
 
 Nothing is cached: each traversal starts again from the source and runs the callbacks again. Call `toList()` to keep the result.
 
@@ -2374,6 +2404,7 @@ const result = Obj({ a: 1, b: 2, c: 3 })
 | `Obj(data)`              | Create from plain object         |
 | `Obj.of(data)`           | Create from plain object (alias) |
 | `Obj.empty()`            | Create empty Obj                 |
+| `Obj.fromKeys(keys, f)`  | Typed record, one entry per key  |
 | `Obj.fromJSON(json)`     | Deserialize from JSON            |
 | `Obj.fromBinary(binary)` | Deserialize from base64          |
 
@@ -2764,6 +2795,11 @@ defect, so it throws too.
 ```typescript
 // Catch specific errors by their _tag
 taggedIO.catchTag("NotFound", () => IO.succeed(null));
+
+// Tagged makes the constructor and the type guard, with no class
+type Missing = { readonly _tag: "Missing"; readonly id: string };
+const Missing = Tagged<Missing>("Missing");
+IO.fail(Missing({ id: "7" })).catchTag(Missing.tag, (e) => IO.succeed(e.id));
 
 // Fold over success/failure
 io.fold(
@@ -4956,6 +4992,7 @@ Implements: Applicative, AsyncMonad, Doable, Extractable, Foldable, Functor, Mat
 - `.filter(p)`
 - `.ap(ff)`
 - `.orElse(() => alt)`
+- `.tap(f)`
 
 **Extract**
 
@@ -5049,6 +5086,9 @@ Implements: Applicative, AsyncMonad, Doable, Extractable, Foldable, Functor, Mat
 - `.flatMap(f)`
 - `.recover(f)`
 - `.recoverWith(f)`
+- `.mapError(f)`
+- `.tap(f)`
+- `.tapError(f)`
 - `.orElse(() => alt)`
 
 **Extract**
@@ -5085,6 +5125,7 @@ Implements: Doable, Extractable, Foldable, KVTraversable, Matchable, Promisable,
 
 - `Obj({...})`
 - `Obj.of({...})`
+- `Obj.fromKeys(keys, f)`
 - `Obj.empty()`
 
 **Transform**
@@ -5356,6 +5397,7 @@ Implements: Foldable, Iterable, Serializable, Typeable, Valuable
 
 **Transform**
 
+- `.with(i, v)`
 - `.map(f)`
 
 **Extract**
@@ -5808,6 +5850,23 @@ Opt-in Option wrapper that emits one TraceEvent per combinator to an injected Tr
 - `.unwrap()  // back to Option`
 
 ## Validation
+
+### Tagged
+
+Constructor and type guard for a tagged plain object, such as a typed error, with no class. Works with IO.catchTag.
+
+**Create**
+
+- `const NotFound = Tagged<NotFound>("NotFound")`
+- `NotFound({ id })`
+
+**Extract**
+
+- `NotFound.tag`
+
+**Check**
+
+- `NotFound.is(value)`
 
 ### TypedError
 
