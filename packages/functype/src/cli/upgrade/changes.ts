@@ -133,4 +133,9 @@ export const CHANGES: ReadonlyArray<Change> = [
     title: "functype-hono's respond refuses a functype container as the whole body, and needs Hono 4.10 or later",
     fix: "tsc reports it. Unwrap it first: fold, getOrElse, orNull, or a List's toArray().",
   },
+  {
+    since: "2.8.0",
+    title: "A bare None() is an Option<never>, so one in a place that later takes a Some needs its type",
+    fix: "tsc reports it where the Some arrives. Name the type at the None(), in a seed, field, default, array, object, Ref, mock or React state: None<number>().",
+  },
 ]

@@ -149,7 +149,7 @@ functype adapts this to TypeScript:
 const OptionConstructor = <T>(value: T) => ({...})
 const OptionCompanion = {
   from: <T>(value: T) => Option(value),
-  none: <T>() => None<T>(),
+  none: <T = never>() => None<T>(),
 }
 export const Option = Companion(OptionConstructor, OptionCompanion)
 ```
