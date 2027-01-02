@@ -4,11 +4,25 @@ import type { Context, TypedResponse } from "hono"
 import type { StatusCode } from "hono/utils/http-status"
 
 /**
+ * Any body but a functype container, whose `toJSON()` sends an envelope marked with this key. It catches a
+ * container that is the whole body, not one inside it: a deeper check refuses generic handlers.
+ */
+type PlainBody =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- `unknown` refuses a generic body, which has no index signature
+  | { readonly "@functype"?: never; readonly [key: string]: any }
+
+/**
  * A response Hono's RPC client can read the type of: what `c.json`, `c.text`, `c.body` and
  * `c.redirect` return. A plain `Response` in a handler's return type erases the types the client
- * sees, so {@link respond} doesn't accept one.
+ * sees, so {@link respond} doesn't accept one. Nor does it accept `c.json(option)`, which would send the
+ * container's envelope.
  */
-export type HonoResponse = Response & TypedResponse<unknown, StatusCode, string>
+export type HonoResponse = Response & TypedResponse<PlainBody, StatusCode, string>
 
 /** What {@link respond} turns each outcome of the IO into. */
 export type RespondHandlers<E, A, ROk extends HonoResponse, RErr extends HonoResponse> = {
