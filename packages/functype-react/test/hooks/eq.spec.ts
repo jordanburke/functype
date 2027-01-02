@@ -122,7 +122,7 @@ describe("structuralEq with functype values, whose methods live on a shared prot
     expect(structuralEq(Map([["a", { b: 1 }]]), Map([["a", { b: 1 }]]))).toBe(true)
     expect(structuralEq(Map([["a", 1]]), Map([["a", 2]]))).toBe(false)
     // A LazyList holds the iterable it reads, so two over the same array are equal, and two over
-    // different generators are not: the walk doesn't run a source.
+    // different functions are not: the walk doesn't run a source.
     const source = [1, 2]
     expect(structuralEq(LazyList(source), LazyList(source))).toBe(true)
     expect(
@@ -131,6 +131,7 @@ describe("structuralEq with functype values, whose methods live on a shared prot
         LazyList([1, 2]).map((x) => x),
       ),
     ).toBe(false)
+    expect(structuralEq(LazyList.range(0, 3), LazyList.range(5, 9))).toBe(false)
     expect(structuralEq(List([1]), Set([1]))).toBe(false)
     expect(structuralEq(List([1]), Stack([1]))).toBe(false)
   })
