@@ -190,7 +190,8 @@ Strict mode with additional safety:
 9. Update `site/src/content/<type>.md` with examples
 10. Update `.claude/skills/functype/references/quick-reference.md`
 11. Update `.claude/skills/functype/references/common-patterns.md` if workarounds become built-in
-12. Run `pnpm validate`
+12. Run `pnpm sync:agents-md` at the repo root if `.claude/skills/functype/SKILL.md` changed; it writes the packaged `AGENTS.md`
+13. Run `pnpm validate`
 
 See `.claude/skills/functype-developer/references/adding-methods.md` for the full checklist.
 
