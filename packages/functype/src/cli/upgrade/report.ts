@@ -2,7 +2,7 @@
  * `functype upgrade --from <version>`: the changes since a version, and the lines that each may affect. It
  * reads source files as text and changes nothing.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative, resolve, sep } from "node:path"
 
 import { List } from "@/list"
@@ -50,7 +50,9 @@ export const isAfter = (version: string, other: string): boolean => {
 
 const SKIPPED = ["node_modules", "dist", "build", "coverage"]
 
-/** TypeScript and JavaScript under `directory`, tests included, without build output or nested packages. */
+export const isDirectory = (path: string): boolean => Try(() => statSync(path).isDirectory()).getOrElse(() => false)
+
+/** TypeScript and JavaScript under `directory`, without build output. At a monorepo's root, that is every package. */
 const filesUnder = (directory: string): ReadonlyArray<string> =>
   Try(() => readdirSync(directory, { withFileTypes: true })).fold(
     () => [],
@@ -58,11 +60,7 @@ const filesUnder = (directory: string): ReadonlyArray<string> =>
       entries.flatMap((entry) => {
         const path = join(directory, entry.name)
         if (entry.isFile()) return /(?<!\.d)\.[cm]?[jt]sx?$/.test(entry.name) ? [path] : []
-        const isSkipped =
-          !entry.isDirectory() ||
-          entry.name.startsWith(".") ||
-          SKIPPED.includes(entry.name) ||
-          existsSync(join(path, "package.json"))
+        const isSkipped = !entry.isDirectory() || entry.name.startsWith(".") || SKIPPED.includes(entry.name)
         return isSkipped ? [] : filesUnder(path)
       }),
   )
@@ -134,9 +132,16 @@ const section = (heading: string, changes: ReadonlyArray<ChangeReport>): Readonl
 
 export const formatReport = ({ directory, from, to, filesRead, changes }: UpgradeReport): string => {
   const title = `functype upgrade: ${from} to ${to}, ${directory}`
+  if (!isAfter(to, from))
+    return [title, "", `This functype is ${to}. Upgrade it first, then run this with the version you had.`].join("\n")
   if (changes.length === 0) return [title, "", "Nothing since that version needs a change."].join("\n")
   const silent = changes.filter(({ compilerReports }) => !compilerReports)
   const clear = List(silent.filter(({ places }) => places.length === 0))
+  const files = filesRead === 1 ? "1 file" : `${filesRead} files`
+  const notFound =
+    filesRead === 0
+      ? "NOT SEARCHED, because there are no TypeScript or JavaScript files here"
+      : `NO LINE FOUND FOR THESE IN ${files} (the search can miss a call split over several lines)`
   return [
     title,
     "",
@@ -145,18 +150,13 @@ export const formatReport = ({ directory, from, to, filesRead, changes }: Upgrad
       changes.filter(({ compilerReports }) => compilerReports),
     ),
     ...section(
-      `THESE COMPILE, SO READ THE LINES (a text search of ${filesRead} files: some lines will be fine)`,
+      `THESE COMPILE, SO READ THE LINES (a text search of ${files}: some lines will be fine)`,
       silent.filter(({ places }) => places.length > 0),
     ),
-    ...(clear.isEmpty
-      ? []
-      : [
-          "NO LINE FOUND FOR THESE (the search can miss a call split over several lines)",
-          "",
-          ...clear.map(({ since, title }) => `${since}  ${title}`),
-          "",
-        ]),
+    ...(clear.isEmpty ? [] : [notFound, "", ...clear.map(({ since, title }) => `${since}  ${title}`), ""]),
     `The reasons are in the CHANGELOG: https://github.com/jordanburke/functype/blob/main/packages/functype/CHANGELOG.md`,
-    ...(isAfter("2.0.0", from) ? [`The guide for moving from 1.x: ${GUIDE_URL}`] : []),
+    ...(isAfter("2.0.0", from)
+      ? [`For code from 1.x, step 2 of the guide also lists silent changes this does not search for: ${GUIDE_URL}`]
+      : []),
   ].join("\n")
 }

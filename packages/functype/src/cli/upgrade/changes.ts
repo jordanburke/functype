@@ -15,10 +15,11 @@ export type Change = {
 export const GUIDE_URL = "https://functype.org/upgrading-to-2"
 
 /** A call's first argument, unless it is a function with no parameter or one named `signal`. */
-const TAKES_ARGUMENT = String.raw`(?!\s*(?:async\s*)?\(?\s*(?:\)|signal\b)|\s*$)`
+const TAKES_ARGUMENT = String.raw`(?!\s*(?:async\b\s*)?(?:\(\s*)?(?:\)|signal\b))`
 
 /**
- * Every change since 2.0 that existing code may need an edit for, oldest first. A CHANGELOG entry with a
+ * The changes since 2.0 that existing code may need an edit for, oldest first. The guide's Step 2 has some
+ * rarer ones that a search wouldn't find. A CHANGELOG entry with a
  * "What needs a change" note needs one here: `test/cli/upgrade.spec.ts` counts them.
  */
 export const CHANGES: ReadonlyArray<Change> = [
@@ -32,13 +33,13 @@ export const CHANGES: ReadonlyArray<Change> = [
     title: "A method passed without its value throws when called",
     fix: "Wrap it: xs.filter((x) => set.has(x)), IO.sync(() => ref.get()).",
     search:
-      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*\w+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)/,
+      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*[\w.]+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)|\b(?:const|let)\s*\{[^}]*\b(?:getOrElse|orElse|flatMap|fold)\b[^}]*\}\s*=/,
   },
   {
     since: "2.0.0",
     title: "head, last, tail, init, headOption and lastOption are methods, so a read without () gives the function",
     fix: "Add (): list.head(). tsc misses it in a truthiness check, before ??, in a template string and in any.",
-    search: /(?<!\.)\.(?:head|last|tail|init|headOption|lastOption)\b(?!\s*[(:=])/,
+    search: /(?<!\.|\bdocument)\.(?:head|last|tail|init|headOption|lastOption)\b(?!\s*(?:\(|=(?!=)))/,
   },
   {
     since: "2.0.0",
@@ -62,19 +63,25 @@ export const CHANGES: ReadonlyArray<Change> = [
     since: "2.0.0",
     title: "IO.async and IO.tryPromise pass an AbortSignal as the function's first argument",
     fix: "If that parameter means something else, wrap the function: IO.async(() => load()).",
-    search: new RegExp(String.raw`\bIO\.async\(${TAKES_ARGUMENT}|\btry:${TAKES_ARGUMENT}`),
+    search: new RegExp(String.raw`\bIO\.async(?:<[^>]*>)?\(${TAKES_ARGUMENT}|\btry:${TAKES_ARGUMENT}`),
   },
   {
     since: "2.0.0",
     title: "race and timeout interrupt the effects that lose",
     fix: "Move work that must finish outside the race.",
-    search: /\bIO\.race\(|\.timeout(?:To)?\(/,
+    search: /\bIO\.race\(|(?<!\bAbortSignal)\.timeout(?:To)?\(/,
   },
   {
     since: "2.0.0",
     title: "functype values no longer hold their methods, so snapshots of them change",
     fix: "Record the snapshots again, after checking that only the methods went away.",
     search: /\.toMatch(?:Inline)?Snapshot\(/,
+  },
+  {
+    since: "2.2.0",
+    title: "Collections freeze their values only in development, so Object.isFrozen(list) is false in production",
+    fix: "Drop the check, or set FUNCTYPE_FREEZE=1 where a write must throw.",
+    search: /\bisFrozen\(/,
   },
   {
     since: "2.2.2",
@@ -93,6 +100,11 @@ export const CHANGES: ReadonlyArray<Change> = [
     fix: "tsc reports it. Annotate the variable, or the first case: .caseValue<number>(1, 100).",
   },
   {
+    since: "2.4.0",
+    title: "run() is generic in its own IO, so io.run.bind(io) and a function generic over the IO itself don't compile",
+    fix: "tsc reports it. Write () => io.run(), and take io: IO<never, E, A> as the parameter.",
+  },
+  {
     since: "2.5.0",
     title: "mapError, recover, fold, catchAll, tapError and retry no longer see a defect, such as a throw in IO.sync",
     fix: "Build an effect whose throw you mean to handle with IO(() => ...) or IO.tryCatch, or add .catchDefect(...).",
@@ -100,15 +112,15 @@ export const CHANGES: ReadonlyArray<Change> = [
   },
   {
     since: "2.6.0",
-    title: "A Content-Type in Http's defaultHeaders now applies to object bodies, which used to go out as JSON",
+    title: "A Content-Type you set for Http applies to object bodies, which used to go out as application/json",
     fix: 'Set "Content-Type": "application/json" on the calls that send JSON.',
-    search: /\bdefaultHeaders\b/,
+    search: /\bdefaultHeaders\b|["']Content-Type["']\s*:\s*["'](?!application\/json)/i,
   },
   {
     since: "2.7.0",
     title: "IO.fromPromiseEither passes an AbortSignal as the function's first argument",
     fix: "If that parameter means something else, wrap the function: IO.fromPromiseEither(() => save()).",
-    search: new RegExp(String.raw`\bfromPromiseEither\(${TAKES_ARGUMENT}`),
+    search: new RegExp(String.raw`\bfromPromiseEither(?:<[^>]*>)?\(${TAKES_ARGUMENT}`),
   },
   {
     since: "2.8.0",

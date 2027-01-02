@@ -13,7 +13,8 @@
  * Flow:
  *   1. Verify clean working tree, on main or release/<major>.x, in sync with its origin
  *   2. Run `pnpm validate` (full workspace lint + typecheck + test + build)
- *   3. Compute new functype version from current + bump level
+ *   3. Compute new functype version from current + bump level, and check that
+ *      `functype upgrade` names it for the unreleased changes
  *   4. Apply to all 8 family package.jsons
  *   5. Run `pnpm sync:eslint-mirror` → eslint pair = 2.{major*100+minor}.{patch}
  *   6. Run `pnpm -F functype-mcp-server sync:registry` → server.json tracks pkg.version
@@ -40,6 +41,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { CHANGES } from "../packages/functype/src/cli/upgrade/changes.ts";
 import { FAMILY_PACKAGE_DIRS } from "./packages.ts";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -167,6 +169,24 @@ const next =
 // inject odd content through later argument interpolation.
 if (!/^\d+\.\d+\.\d+$/.test(next)) {
   console.error(`✗ Computed version ${next} doesn't look like semver.`);
+  process.exit(1);
+}
+
+// `functype upgrade` lists each change under the version it shipped in, and a pull request can only guess
+// that. Its test sees a wrong guess once the CHANGELOG is cut, which is after the tag, so check here.
+const released = readFileSync(
+  join(repoRoot, "packages/functype/CHANGELOG.md"),
+  "utf8",
+);
+const misnamed = CHANGES.filter(
+  ({ since }) => since !== next && !released.includes(`\n## ${since} `),
+);
+if (misnamed.length > 0) {
+  console.error(
+    `✗ packages/functype/src/cli/upgrade/changes.ts names a version that isn't released and isn't ${next}.\n` +
+      `  Set \`since\` to "${next}" on:\n` +
+      misnamed.map(({ since, title }) => `    ${since}  ${title}`).join("\n"),
+  );
   process.exit(1);
 }
 

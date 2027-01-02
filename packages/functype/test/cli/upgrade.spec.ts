@@ -42,17 +42,25 @@ describe("the table of changes", () => {
   const samples: ReadonlyArray<readonly [title: string, found: string, fine: string]> = [
     ["A method passed without its value", "xs.filter(set.has)", "xs.filter((x) => set.has(x))"],
     ["head, last, tail", "if (list.head) go()", "if (list.head()) go()"],
+    ["A method passed without its value", "IO.sync(this.ref.get)", "IO.sync(() => this.ref.get())"],
+    ["A method passed without its value", "const { getOrElse } = opt", "const { value } = opt"],
     ["head, last, tail", "`${xs.tail}`", "fetch(url, { ...init })"],
+    ["head, last, tail", "if (list.head === undefined) stop()", "doc.head = next"],
+    ["head, last, tail", "flag ? list.last : 0", "document.head.append(el)"],
     ["getOrElse calls its argument", "opt.getOrElse(handler)", "opt.getOrElse(() => handler)"],
     ["run() rejects", "await io.run()", "await io.runExit()"],
     ["IO.all runs", "IO.all(steps)", "Promise.all(steps)"],
     ["IO.async and IO.tryPromise", "IO.async((page = 1) => load(page))", "IO.async(async () => load())"],
+    ["IO.async and IO.tryPromise", "IO.async(", "IO.async<number>((signal) => load(signal))"],
+    ["IO.async and IO.tryPromise", "IO.async<number>(load)", "IO.async( ( ) => load())"],
     ["IO.async and IO.tryPromise", "try: load,", "try: (signal) => fetch(url, { signal }),"],
-    ["race and timeout", "io.timeout(5)", "setTimeout(go, 5)"],
+    ["race and timeout", "io.timeout(5)", "AbortSignal.timeout(5)"],
+    ["Collections freeze", "Object.isFrozen(list)", "Object.freeze(list)"],
     ["functype values no longer hold", "expect(x).toMatchSnapshot()", "expect(x).toMatchObject({})"],
     ["timeoutTo returns", "io.timeoutTo(5, x)", "io.timeout(5)"],
     ["mapError, recover", "IO.sync(() => parse(x)).recover(0)", "IO.tryCatch(f, g).recover(0)"],
     ["A Content-Type", "defaultHeaders: { a: 1 },", "headers: { a: 1 },"],
+    ["A Content-Type", 'headers: { "content-type": "text/plain" }', 'headers: { "Content-Type": "application/json" }'],
     ["IO.fromPromiseEither", "IO.fromPromiseEither(save)", "IO.fromPromiseEither(() => save())"],
     ["A LazyList runs", "LazyList<number>([1])", "const xs: LazyList<number> = ys"],
   ]
@@ -61,6 +69,11 @@ describe("the table of changes", () => {
     const search = CHANGES.find((change) => change.title.startsWith(title))?.search
     expect(search?.test(found)).toBe(true)
     expect(search?.test(fine)).toBe(false)
+  })
+
+  it("stays quick on a long run of spaces", { timeout: 1_000 }, () => {
+    const spaces = " ".repeat(60_000)
+    for (const { search } of CHANGES) for (const start of ["IO.async(", "try:", ".head"]) search?.test(start + spaces)
   })
 
   it("has a sample for every search", () => {
@@ -101,7 +114,17 @@ describe("report", () => {
   it("lists the changes after one version, up to another", () => {
     expect(new globalThis.Set(titles("2.4.0", "2.6.1"))).toEqual(new globalThis.Set(["2.5.0", "2.6.0"]))
     expect(titles("2.6.0", "2.6.0")).toEqual([])
-    expect(formatReport(report(state.dir, "2.6.0", "2.6.0"))).toContain("Nothing since that version needs a change.")
+    expect(formatReport(report(state.dir, "2.6.0", "2.6.1"))).toContain("Nothing since that version needs a change.")
+  })
+
+  it("doesn't call it clear when nothing was upgraded or nothing was read", () => {
+    for (const from of ["2.6.0", "3.0.0"])
+      expect(formatReport(report(state.dir, from, "2.6.0"))).toContain("This functype is 2.6.0. Upgrade it first")
+    const empty = formatReport(report(state.dir, "1.27.2", "2.0.0"))
+    expect(empty).toContain("NOT SEARCHED")
+    expect(empty).not.toContain("NO LINE FOUND")
+    write("src/a.ts", "")
+    expect(formatReport(report(state.dir, "1.27.2", "2.0.0"))).toContain("NO LINE FOUND FOR THESE IN 1 file (")
   })
 
   it("finds lines in sources and tests, files that import functype first", () => {
@@ -113,6 +136,7 @@ describe("report", () => {
     const found = report(state.dir, "1.27.2", "2.0.0").changes.find(({ title }) => title.startsWith("IO.all"))
     expect(found?.places).toEqual([
       { file: "test/b.spec.ts", line: 3, text: "IO.all(steps)" },
+      { file: "packages/api/src/c.ts", line: 1, text: "IO.all(steps)" },
       { file: "src/a.ts", line: 2, text: "export const a = IO.all(steps)" },
     ])
   })

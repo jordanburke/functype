@@ -29,7 +29,7 @@ import {
   getType,
 } from "./formatters"
 import { FULL_INTERFACES } from "./full-interfaces"
-import { formatReport, parseVersion, report } from "./upgrade/report"
+import { formatReport, isDirectory, parseVersion, report } from "./upgrade/report"
 
 /** CLI flags parsed from arguments */
 interface Flags {
@@ -47,7 +47,7 @@ const parseArgs = (
   flags: Flags
   args: List<string>
 } => {
-  const allArgs = List(argv.slice(2))
+  const allArgs = List(argv.slice(2).flatMap((arg) => (arg.startsWith("--from=") ? ["--from", arg.slice(7)] : [arg])))
   const from = allArgs.indexOf("--from")
   // `--from 2.3.0` takes the next argument, so that one isn't a command or a directory.
   const rawArgs = from === -1 ? allArgs : allArgs.removeAt(from + 1)
@@ -157,18 +157,21 @@ const handleDoctor = (target: string, flags: Flags): void => {
   if (!ok) process.exitCode = 1
 }
 
-/** Lists what an upgrade changed. Exits 0 whatever it finds: a line worth a look isn't an error. */
-const handleUpgrade = (target: string, flags: Flags): void =>
+/** Lists what an upgrade changed. Exits 0 whatever lines it finds: a line worth a look isn't an error. */
+const handleUpgrade = (target: string, flags: Flags): void => {
+  const refuse = (message: string): void => {
+    console.error(message)
+    process.exitCode = 1
+  }
+  if (!isDirectory(target)) return refuse(`${target} isn't a directory`)
   flags.from.flatMap(parseVersion).fold(
-    () => {
-      console.error("Name the version you upgraded from: npx functype upgrade --from 2.3.0")
-      process.exitCode = 1
-    },
+    () => refuse("Name the version you upgraded from, as numbers: npx functype upgrade --from 2.3.0"),
     (from) => {
       const result = report(target, from)
       output(flags.json ? formatJson(result) : formatReport(result))
     },
   )
+}
 
 /** The directory after a command, or the current one. */
 const targetOf = (args: List<string>): string =>
