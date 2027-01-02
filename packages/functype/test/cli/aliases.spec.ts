@@ -18,7 +18,7 @@ const types: Record<string, { readonly instance: object; readonly companion: obj
 /** The methods a replacement names: `add(Tuple.of(k, v))` gives `add`, and not the `of` of its argument. */
 const methodsIn = (replacement: string): string[] =>
   replacement
-    .split(/,? or /)
+    .split(/,? or |, (?=\w+\()/)
     .map((part) => /^(?:IO\.)?(\w+)\(/.exec(part)?.[1])
     .filter((name) => name !== undefined)
 

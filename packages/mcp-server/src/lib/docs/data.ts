@@ -23,6 +23,8 @@ let initialized = false
 
 export async function initDocsData(force?: boolean): Promise<void> {
   if (initialized && !force) return
+  // A hint from another version could name a method this one lacks, so a failed load leaves none.
+  ALIASES = {}
 
   try {
     let cli: typeof import("functype/cli")

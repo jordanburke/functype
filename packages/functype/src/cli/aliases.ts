@@ -8,7 +8,7 @@ export type TypeAliases = {
 
 /**
  * Method names from other libraries and native types that functype spells differently, by type. Tooling
- * shows the value as the replacement. Each `name(` in a value must exist on the type, and no key may:
+ * shows the value, which is text for a person or an agent, as the replacement. Each `name(` in a value must exist on the type, and no key may:
  * `test/cli/aliases.spec.ts` checks both.
  */
 export const ALIASES: Readonly<Record<string, TypeAliases>> = {
@@ -68,8 +68,8 @@ export const ALIASES: Readonly<Record<string, TypeAliases>> = {
     instance: {
       andThen: "flatMap(f), or zipRight(next) to ignore the value",
       chain: "flatMap(f)",
-      then: "map(f) or flatMap(f)",
-      catch: "catchAll(f), or catchTag(tag, f) for one error",
+      then: "map(f) or flatMap(f), or run() to get a promise",
+      catch: "recover(fallback), catchAll(f), or catchTag(tag, f) for one error",
       runPromise: "run(), which gives an Either, or runOrThrow()",
     },
     static: {
