@@ -1,4 +1,4 @@
-import type { Rule, SourceCode } from "eslint"
+import type { Rule } from "eslint"
 
 import type { ASTNode } from "../types/ast"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
@@ -29,11 +29,11 @@ const exits = (statement: ASTNode): boolean =>
  *   `if (x) return <B />; else if (o.isNone()) return null`;
  * - `invariant(o.isSome(), "…")` from functype, which narrows the code after it.
  */
-const continuesWithValue = (statement: ASTNode, receiverText: string, sourceCode: SourceCode): boolean => {
+const continuesWithValue = (statement: ASTNode, receiverText: string, context: Rule.RuleContext): boolean => {
   if (statement.type === "IfStatement") {
     if (!exits(statement.consequent)) return false
-    if (provesWhen(statement.test, false, receiverText, sourceCode) === "present") return true
-    return statement.alternate ? continuesWithValue(statement.alternate, receiverText, sourceCode) : false
+    if (provesWhen(statement.test, false, receiverText, context) === "present") return true
+    return statement.alternate ? continuesWithValue(statement.alternate, receiverText, context) : false
   }
   const call = statement.type === "ExpressionStatement" ? statement.expression : null
   return (
@@ -41,7 +41,7 @@ const continuesWithValue = (statement: ASTNode, receiverText: string, sourceCode
     call.callee.type === "Identifier" &&
     call.callee.name === "invariant" &&
     call.arguments.length > 0 &&
-    provesWhen(call.arguments[0], true, receiverText, sourceCode) === "present"
+    provesWhen(call.arguments[0], true, receiverText, context) === "present"
   )
 }
 
@@ -51,9 +51,9 @@ const continuesWithValue = (statement: ASTNode, receiverText: string, sourceCode
  * or after a statement in an enclosing block that only continues once it is (`continuesWithValue`). Then
  * the call cannot throw.
  */
-const isGuarded = (call: ASTNode, stop: ASTNode, receiverText: string, sourceCode: SourceCode): boolean => {
+const isGuarded = (call: ASTNode, stop: ASTNode, receiverText: string, context: Rule.RuleContext): boolean => {
   const present = (test: ASTNode, outcome: boolean): boolean =>
-    provesWhen(test, outcome, receiverText, sourceCode) === "present"
+    provesWhen(test, outcome, receiverText, context) === "present"
 
   const walk = (child: ASTNode, node: ASTNode | undefined): boolean => {
     if (!node || node === stop) return false
@@ -66,7 +66,7 @@ const isGuarded = (call: ASTNode, stop: ASTNode, receiverText: string, sourceCod
     }
     if (node.type === "BlockStatement") {
       const before = (node.body as ReadonlyArray<ASTNode>).slice(0, node.body.indexOf(child))
-      if (before.some((statement) => continuesWithValue(statement, receiverText, sourceCode))) return true
+      if (before.some((statement) => continuesWithValue(statement, receiverText, context))) return true
     }
     return walk(node, node.parent)
   }
@@ -120,7 +120,7 @@ const rule: Rule.RuleModule = {
         // without it, the method name decides — `orThrow()` is functype's own spelling.
         if (isExtractableByType(callee.object, context) === false) return
         const receiverText = compact(sourceCode.getText(callee.object))
-        if (isGuarded(node, fn, receiverText, sourceCode)) return
+        if (isGuarded(node, fn, receiverText, context)) return
         if (allowInteropMarker && isInsideTaggedDeclaration(node, INTEROP_TAG, sourceCode)) return
 
         context.report({
