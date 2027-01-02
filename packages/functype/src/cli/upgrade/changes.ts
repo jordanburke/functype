@@ -33,7 +33,7 @@ export const CHANGES: ReadonlyArray<Change> = [
     title: "A method passed without its value throws when called",
     fix: "Wrap it: xs.filter((x) => set.has(x)), IO.sync(() => ref.get()).",
     search:
-      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*[\w.]+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)|\b(?:const|let)\s*\{[^{}]*\b(?:getOrElse|orElse|flatMap|fold)\b[^{}]*\}\s*=/,
+      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*[\w.]+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)|\b(?:const|let)\s*\{(?=[^{}]*\}\s*=)[^{}]*\b(?:getOrElse|orElse|flatMap|fold)\b/,
   },
   {
     since: "2.0.0",
