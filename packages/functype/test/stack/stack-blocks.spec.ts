@@ -56,6 +56,13 @@ describe("Stack blocks", () => {
     )
   })
 
+  it("finds an item in any block, and NaN as an array's includes does", () => {
+    const stack = Stack([NaN, ...range(2_000)])
+    for (const item of [0, 31, 32, 1_000, 1_999, NaN]) expect(stack.contains(item)).toBe(true)
+    expect(stack.contains(2_000)).toBe(false)
+    expect(Stack(range(2_000)).contains(NaN)).toBe(false)
+  })
+
   it("leaves a Stack as it was when others are pushed or popped from it", () => {
     const base = Stack(range(64))
     const [a, b, c] = [base.push(-1), base.push(-2), base.pop()[0]]

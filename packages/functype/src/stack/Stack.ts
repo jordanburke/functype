@@ -142,7 +142,7 @@ const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   },
 
   contains(value) {
-    return (itemsOf(this) as readonly unknown[]).includes(value)
+    return blocks.includes(blocksOf(this), value)
   },
 
   reduce<B = A>(op: (b: Widen<A, B>, a: Widen<A, B>) => Widen<A, B>): Widen<A, B> {

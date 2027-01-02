@@ -16,28 +16,34 @@ export type Blocks<T> = {
   readonly below: Blocks<readonly T[]> | undefined
 }
 
-const blocks = <T>(items: readonly T[], below?: Blocks<readonly T[]>): Blocks<T> =>
-  freezeInDevelopment({ items, below })
+/**
+ * Blocks to put under others, frozen in development. The top ones aren't: a Stack copies their fields and
+ * freezes itself, so freezing them too would double what building one costs.
+ */
+const under = <T>(stack: Blocks<T>): Blocks<T> => freezeInDevelopment(stack)
 
 /** Any number of items, bottom first. It may keep the array, so nothing may change it afterwards. */
 export const fromItems = <T>(items: readonly T[]): Blocks<T> => {
-  if (items.length <= BLOCK) return blocks(items)
+  if (items.length <= BLOCK) return { items, below: undefined }
   const full = Math.floor((items.length - 1) / BLOCK)
   const filled = Array.from({ length: full }, (_, i) => items.slice(i * BLOCK, (i + 1) * BLOCK))
-  return blocks(items.slice(full * BLOCK), fromItems<readonly T[]>(filled))
+  return { items: items.slice(full * BLOCK), below: under(fromItems<readonly T[]>(filled)) }
 }
 
 export const push = <T>({ items, below }: Blocks<T>, item: T): Blocks<T> =>
   items.length < BLOCK
-    ? blocks([...items, item], below)
-    : blocks([item], below === undefined ? blocks([items]) : push<readonly T[]>(below, items))
+    ? { items: [...items, item], below }
+    : {
+        items: [item],
+        below: under(below === undefined ? { items: [items], below: undefined } : push<readonly T[]>(below, items)),
+      }
 
 /** All but the top item. */
 export const pop = <T>({ items, below }: Blocks<T>): Blocks<T> => {
   const block = below?.items[below.items.length - 1]
-  if (items.length > 1 || below === undefined || block === undefined) return blocks(items.slice(0, -1), below)
+  if (items.length > 1 || below === undefined || block === undefined) return { items: items.slice(0, -1), below }
   const rest = pop<readonly T[]>(below)
-  return blocks(block, rest.items.length === 0 ? undefined : rest)
+  return { items: block, below: rest.items.length === 0 ? undefined : under(rest) }
 }
 
 export const sizeOf = <T>({ items, below }: Blocks<T>): number =>
@@ -57,6 +63,11 @@ export const itemsOf = <T>({ items, below }: Blocks<T>): readonly T[] => {
 }
 
 /* eslint-enable functional/immutable-data, functional/no-let */
+
+/** Whether an item is `value`, compared as `Array.prototype.includes` does. Looks at the top items first. */
+export const includes = <T>({ items, below }: Blocks<T>, value: unknown): boolean =>
+  (items as readonly unknown[]).includes(value) ||
+  (below !== undefined && itemsOf(below).some((block) => (block as readonly unknown[]).includes(value)))
 
 /** Every item, bottom first, in an array of its own. */
 export const copyOf = <T>(stack: Blocks<T>): T[] =>
