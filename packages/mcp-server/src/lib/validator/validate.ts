@@ -5,6 +5,7 @@
 import ts from "typescript"
 
 import { compilerOptions, createCompilerHost, VIRTUAL_FILENAME } from "./compiler-host"
+import { aliasHint } from "./hint"
 import { lintCode } from "./lint"
 import type { LintDiagnostic, ValidateOptions, ValidationDiagnostic, ValidationResult } from "./types"
 
@@ -25,6 +26,7 @@ export const validateCode = (code: string, options: ValidateOptions = {}): Valid
   const fileDiagnostics = allDiagnostics.filter((d) => d.file?.fileName === VIRTUAL_FILENAME)
 
   const rawDiagnostics = fileDiagnostics.map((d) => {
+    const hint = aliasHint(program, d)
     const { line, character } = d.file!.getLineAndCharacterOfPosition(d.start ?? 0)
     return {
       originalLine: line,
@@ -33,6 +35,7 @@ export const validateCode = (code: string, options: ValidateOptions = {}): Valid
       message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
       code: d.code,
       severity: (d.category === ts.DiagnosticCategory.Error ? "error" : "warning") as "error" | "warning",
+      ...(hint === undefined ? {} : { hint }),
     }
   })
 

@@ -152,7 +152,10 @@ Use validate_code to verify your functype code type-checks and passes the lint p
         return `Validation PASSED${importNote}\n\nThe code is type-correct${linted ? " and passes the lint preset" : ""}.${warnings}`
       }
 
-      const typeLines = result.diagnostics.map((d) => `- Line ${d.line}, Col ${d.column}: ${d.message} (TS${d.code})`)
+      const typeLines = result.diagnostics.map((d) => {
+        const hint = d.hint === undefined ? "" : `\n  Hint: ${d.hint}`
+        return `- Line ${d.line}, Col ${d.column}: ${d.message} (TS${d.code})${hint}`
+      })
       const lintLines = (result.lint ?? []).map((d) => `- Line ${d.line}, Col ${d.column}: ${d.message} (${d.rule})`)
       const importNote = result.importsPrepended ? "\n\nNote: functype imports were auto-added." : ""
       const sections = [
