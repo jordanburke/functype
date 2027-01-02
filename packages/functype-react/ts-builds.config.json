@@ -1,4 +1,10 @@
 {
   "srcDir": "./src",
-  "validateChain": ["format", "lint", "typecheck", "test", "build"]
+  "validateChain": ["format", "lint", "typecheck", "test", "build"],
+  "lint": {
+    "tool": "eslint"
+  },
+  "format": {
+    "tool": "prettier"
+  }
 }

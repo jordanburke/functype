@@ -2,7 +2,11 @@
   "srcDir": "./src",
   "testDir": "./tests",
   "lint": {
-    "useProjectEslint": true
+    "useProjectEslint": true,
+    "tool": "eslint"
   },
-  "validateChain": ["format", "lint", "typecheck", "test", "build"]
+  "validateChain": ["format", "lint", "typecheck", "test", "build"],
+  "format": {
+    "tool": "prettier"
+  }
 }
