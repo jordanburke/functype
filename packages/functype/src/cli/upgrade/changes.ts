@@ -33,7 +33,7 @@ export const CHANGES: ReadonlyArray<Change> = [
     title: "A method passed without its value throws when called",
     fix: "Wrap it: xs.filter((x) => set.has(x)), IO.sync(() => ref.get()).",
     search:
-      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*[\w.]+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)|\b(?:const|let)\s*\{[^}]*\b(?:getOrElse|orElse|flatMap|fold)\b[^}]*\}\s*=/,
+      /\b(?:filter|map|flatMap|forEach|find|some|every|exists|then|sync|tap)\(\s*[\w.]+\.(?:has|get|set|contains|add|push|map|getOrElse|orElse)\s*\)|\b(?:const|let)\s*\{[^{}]*\b(?:getOrElse|orElse|flatMap|fold)\b[^{}]*\}\s*=/,
   },
   {
     since: "2.0.0",
@@ -63,7 +63,7 @@ export const CHANGES: ReadonlyArray<Change> = [
     since: "2.0.0",
     title: "IO.async and IO.tryPromise pass an AbortSignal as the function's first argument",
     fix: "If that parameter means something else, wrap the function: IO.async(() => load()).",
-    search: new RegExp(String.raw`\bIO\.async(?:<[^>]*>)?\(${TAKES_ARGUMENT}|\btry:${TAKES_ARGUMENT}`),
+    search: new RegExp(String.raw`\bIO\.async(?:<[^<>]*>)?\(${TAKES_ARGUMENT}|\btry:${TAKES_ARGUMENT}`),
   },
   {
     since: "2.0.0",
@@ -120,12 +120,12 @@ export const CHANGES: ReadonlyArray<Change> = [
     since: "2.7.0",
     title: "IO.fromPromiseEither passes an AbortSignal as the function's first argument",
     fix: "If that parameter means something else, wrap the function: IO.fromPromiseEither(() => save()).",
-    search: new RegExp(String.raw`\bfromPromiseEither(?:<[^>]*>)?\(${TAKES_ARGUMENT}`),
+    search: new RegExp(String.raw`\bfromPromiseEither(?:<[^<>]*>)?\(${TAKES_ARGUMENT}`),
   },
   {
     since: "2.8.0",
     title: "A LazyList runs its callbacks again each time it is read",
     fix: "If they have side effects or cost much, keep the result with toList(). In tests, compare list.toArray().",
-    search: /\bLazyList(?:\.\w+)?(?:<[^>]*>)?\(/,
+    search: /\bLazyList(?:\.\w+)?(?:<[^<>]*>)?\(/,
   },
 ]
