@@ -29,7 +29,9 @@ export interface Tuple<out T extends Type[]>
 
   /**
    * Returns a new Tuple with the element at `index` replaced, which may change that position's type.
-   * Named after the native `Array.prototype.with`, but a negative index is not allowed.
+   * Named after the native `Array.prototype.with`, but a negative index is not allowed. Where the length is
+   * known, the index must be a literal position, not any `number`. An optional element can be replaced only
+   * when it is present.
    * @throws RangeError if `index` is not a position in this Tuple
    * @example
    * Tuple.of("x", 10, true).with(1, "ten") // Tuple<[string, string, boolean]>
