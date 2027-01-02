@@ -69,10 +69,13 @@ const runNode = (args: ReadonlyArray<string>, cwd: string, input = ""): unknown 
   })
   if (run.error !== undefined) throw run.error
   if (run.status !== 0) {
-    const lines = `${run.stderr}\n${run.stdout}`.split("\n").map((line) => line.trim())
-    // Past the source line and stack that Node prints around an uncaught error.
-    const reason = lines.find((line) => /^\w*Error\b.*: /.test(line)) ?? lines.find((line) => line !== "")
-    throw new Error(reason ?? `it exited with ${run.status}`)
+    const lines = `${run.stderr}\n${run.stdout}`
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+    // Past the source line and stack that Node prints around an uncaught error. Oxlint's reason is a line or two in.
+    const reason = lines.find((line) => /^\w*Error\b.*: /.test(line)) ?? lines.slice(0, 3).join(" ")
+    throw new Error(reason === "" ? `it exited with ${run.status}` : reason)
   }
   return JSON.parse(run.stdout) as unknown
 }

@@ -215,6 +215,8 @@ describe("inspect", () => {
     expect(inspect(state.dir).lint).toEqual([{ tool: "Oxlint", error: "oxlint isn't installed" }])
     linter("oxlint", `console.error("bad config"); process.exit(1)`)
     expect(inspect(state.dir).lint).toEqual([{ tool: "Oxlint", error: "bad config" }])
+    linter("oxlint", `console.error("Failed to parse.\\n\\n  x Rule 'a' not found"); process.exit(1)`)
+    expect(inspect(state.dir).lint).toEqual([{ tool: "Oxlint", error: "Failed to parse. x Rule 'a' not found" }])
     linter("oxlint", `console.log("hello")`)
     expect(inspect(state.dir).lint[0]).toHaveProperty("error")
   })
@@ -346,7 +348,10 @@ describe("inspect", () => {
         version: "2.207.0",
         exports: { "./oxlint": "./o.js" },
       })
-      write("node_modules/eslint-plugin-functype/o.js", "export default { rules: {} }")
+      write(
+        "node_modules/eslint-plugin-functype/o.js",
+        `export default { rules: { "no-floating-result": { create: () => ({}) } } }`,
+      )
       write(".oxlintrc.json", { ...oxlintConfig, rules: { "functype/no-floating-result": "error" } })
       write("src/old/.oxlintrc.json", {})
       write("src/old/c.ts", "export {}")
