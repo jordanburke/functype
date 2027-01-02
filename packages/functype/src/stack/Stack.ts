@@ -15,6 +15,9 @@ import { reduceRightWiden, reduceWiden, type Widen } from "@/typeclass"
 import type { Type } from "@/types"
 import type { Valuable } from "@/valuable/Valuable"
 
+import type { Blocks } from "./blocks"
+import * as blocks from "./blocks"
+
 /**
  * Stack data structure - Last In, First Out (LIFO)
  * Implements the Traversable interface for working with ordered collections
@@ -109,21 +112,29 @@ export type Stack<A extends Type> = {
   Matchable<A[], "Empty" | "NonEmpty">
 
 /**
- * A Stack's own data: its tag and its items, bottom first, which nothing changes after the Stack is
- * built. @internal
+ * A Stack's own data: its tag, its top items, bottom first, and the blocks below them (see `blocks.ts`).
+ * A Stack of up to 32 items holds them all in `value`.
+ * @internal
  */
 type StackOf<A extends Type> = Stack<A> & {
   readonly value: readonly A[]
+  readonly below: Blocks<readonly A[]> | undefined
 }
 
-/* eslint-disable functional/immutable-data -- methods build fresh arrays, and wrap fills in the Stack it just created */
+const blocksOf = <A extends Type>({ value, below }: StackOf<A>): Blocks<A> => ({ items: value, below })
 
-/** Every Stack shares these methods (#276 §14). `this.value` is the Stack's own items, bottom first. */
-const StackProto = define<StackOf<A>, "_tag" | "value">()("Stack", {
+/** Every item, bottom first. The array may be the Stack's own, so don't change it or hand it out. */
+const itemsOf = <A extends Type>(stack: StackOf<A>): readonly A[] => blocks.itemsOf(blocksOf(stack))
+
+/** Every item, bottom first, in an array of its own. */
+const copyOf = <A extends Type>(stack: StackOf<A>): A[] => blocks.copyOf(blocksOf(stack))
+
+/** Every Stack shares these methods (#276 §14). `itemsOf(this)` is its items, bottom first. */
+const StackProto = define<StackOf<A>, "_tag" | "value" | "below">()("Stack", {
   [Symbol.toStringTag]: "Stack",
 
   get size() {
-    return this.value.length
+    return blocks.sizeOf(blocksOf(this))
   },
 
   get isEmpty() {
@@ -131,32 +142,33 @@ const StackProto = define<StackOf<A>, "_tag" | "value">()("Stack", {
   },
 
   contains(value) {
-    return (this.value as readonly unknown[]).includes(value)
+    return blocks.includes(blocksOf(this), value)
   },
 
   reduce<B = A>(op: (b: Widen<A, B>, a: Widen<A, B>) => Widen<A, B>): Widen<A, B> {
     if (this.value.length === 0) {
       throw new Error("Cannot reduce an empty stack")
     }
-    return reduceWiden<A, Widen<A, B>>(this.value, op)
+    return reduceWiden<A, Widen<A, B>>(itemsOf(this), op)
   },
 
   reduceRight<B = A>(op: (b: Widen<A, B>, a: Widen<A, B>) => Widen<A, B>): Widen<A, B> {
     if (this.value.length === 0) {
       throw new Error("Cannot reduce an empty stack")
     }
-    return reduceRightWiden<A, Widen<A, B>>(this.value, op)
+    return reduceRightWiden<A, Widen<A, B>>(itemsOf(this), op)
   },
 
-  push<B extends Type>(value: B): Stack<A | B> {
-    return wrap<A | B>([...this.value, value])
+  push<B extends Type>(item: B): Stack<A | B> {
+    return wrap(blocks.push<A | B>(blocksOf(this), item))
   },
 
   pop(): [Stack<A>, Option<A>] {
-    if (this.value.length === 0) {
+    const { value } = this
+    if (value.length === 0) {
       return [this, Option<A>(null)]
     }
-    return [wrap(this.value.slice(0, -1)), Option<A>(this.value[this.value.length - 1])]
+    return [wrap(blocks.pop(blocksOf(this))), Option<A>(value[value.length - 1])]
   },
 
   peek() {
@@ -164,84 +176,90 @@ const StackProto = define<StackOf<A>, "_tag" | "value">()("Stack", {
   },
 
   map<B extends Type>(f: (a: A) => B): Stack<B> {
-    return wrap(this.value.map(f))
+    return fromItems(itemsOf(this).map(f))
   },
 
   flatMap<B extends Type>(f: (a: A) => Stack<B>): Stack<B> {
     // Bottom to top, so each result's items keep their order
-    return wrap(this.value.flatMap((a) => f(a).toArray()))
+    return fromItems(itemsOf(this).flatMap((a) => f(a).toArray()))
   },
 
   ap<B extends Type>(ff: Stack<(value: A) => B>): Stack<B> {
     const fs = ff.toArray()
-    return wrap(this.value.flatMap((a) => fs.map((f) => f(a))))
+    return fromItems(itemsOf(this).flatMap((a) => fs.map((f) => f(a))))
   },
 
   async flatMapAsync<B extends Type>(f: (value: A) => PromiseLike<Stack<B>>): Promise<Stack<B>> {
-    const results = await Promise.all(this.value.map(async (a) => await f(a)))
-    return wrap(results.flatMap((stack) => stack.toArray()))
+    const results = await Promise.all(itemsOf(this).map(async (a) => await f(a)))
+    return fromItems(results.flatMap((stack) => stack.toArray()))
   },
 
   toList() {
-    return List<A>(this.value)
+    return List<A>(itemsOf(this))
   },
 
   toArray() {
-    return [...this.value]
+    return copyOf(this)
   },
 
   toString() {
-    return `Stack(${this.value.join(", ")})`
+    return `Stack(${itemsOf(this).join(", ")})`
   },
 
   fold<B>(initial: B, fn: (acc: B, a: A) => B): B {
-    return this.value.reduce(fn, initial)
+    return itemsOf(this).reduce(fn, initial)
   },
 
   foldLeft<B>(z: B) {
-    return (op: (b: B, a: A) => B): B => this.value.reduce(op, z)
+    return (op: (b: B, a: A) => B): B => itemsOf(this).reduce(op, z)
   },
 
   foldRight<B>(z: B) {
-    return (op: (a: A, b: B) => B): B => this.value.reduceRight((acc, value) => op(value, acc), z)
+    return (op: (a: A, b: B) => B): B => itemsOf(this).reduceRight((acc, value) => op(value, acc), z)
   },
 
   match<R, S = R>(patterns: { Empty: () => R | Sibling<S>; NonEmpty: (values: A[]) => S | Sibling<R> }): R | S {
-    return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty([...this.value])
+    return this.value.length === 0 ? patterns.Empty() : patterns.NonEmpty(copyOf(this))
   },
 
   toValue() {
-    return { _tag: "Stack" as const, value: [...this.value] }
+    return { _tag: "Stack" as const, value: copyOf(this) }
   },
 
   toJSON() {
-    return { "@functype": "Stack" as const, _tag: "Stack" as const, value: [...this.value] }
+    return { "@functype": "Stack" as const, _tag: "Stack" as const, value: copyOf(this) }
   },
 
   pipe<U>(f: (value: A[]) => U): U {
-    return f([...this.value])
+    return f(copyOf(this))
   },
 
   serialize() {
-    return createSerializer("Stack", this.value)
+    return createSerializer("Stack", itemsOf(this))
   },
 })
 
+/* eslint-disable functional/immutable-data -- fills in the Stack it just created */
+
 /**
- * Builds a Stack around an array it now owns: nothing may change the array afterwards. Frozen only in development (`NODE_ENV=development` or `FUNCTYPE_FREEZE=1`; see `internal/freeze.ts`): in production the types mark its fields read-only, eslint-plugin-functype's no-container-mutation reports a write through a cast, and freezing was most of what building one cost.
+ * Builds a Stack from its blocks. Frozen only in development (`NODE_ENV=development` or `FUNCTYPE_FREEZE=1`; see `internal/freeze.ts`): in production the types mark its fields read-only, eslint-plugin-functype's no-container-mutation reports a write through a cast, and freezing was most of what building one cost.
  */
-const wrap = <A extends Type>(items: readonly A[]): Stack<A> => {
+const wrap = <A extends Type>({ items, below }: Blocks<A>): Stack<A> => {
   // The one cast: a prototype checked at the opaque A works for every A.
   const stack = Object.create(StackProto) as Mutable<StackOf<A>>
   stack._tag = "Stack"
   stack.value = items
+  stack.below = below
   return freezeInDevelopment(stack)
 }
 
 /* eslint-enable functional/immutable-data */
 
+/** Builds a Stack from any number of items, bottom first. It may keep the array, so nothing may change it afterwards. */
+const fromItems = <A extends Type>(items: readonly A[]): Stack<A> => wrap(blocks.fromItems(items))
+
 /** Copies `values`, so a later change to the caller's array can't reach the Stack. */
-const StackConstructor = <A extends Type>(values: readonly A[] = []): Stack<A> => wrap([...values])
+const StackConstructor = <A extends Type>(values: readonly A[] = []): Stack<A> => fromItems([...values])
 
 /** Rebuilds a Stack from a parsed envelope. */
 const stackFromEnvelope = <A>(parsed: ParsedEnvelope, method: string): Stack<A> => {
@@ -254,7 +272,7 @@ const StackCompanion = {
    * Creates an empty stack
    * @returns An empty Stack instance
    */
-  empty: <A extends Type>(): Stack<A> => wrap<A>([]),
+  empty: <A extends Type>(): Stack<A> => fromItems<A>([]),
 
   /**
    * Creates a Stack from values, like `Stack([...values])`
@@ -263,7 +281,7 @@ const StackCompanion = {
    * @param values - The values to create the stack with
    * @returns A Stack holding the values
    */
-  of: <A extends Type>(...values: A[]): Stack<A> => wrap<A>(values),
+  of: <A extends Type>(...values: A[]): Stack<A> => fromItems<A>(values),
 
   /**
    * Creates a Stack from JSON string

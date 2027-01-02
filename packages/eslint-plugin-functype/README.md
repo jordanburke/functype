@@ -458,6 +458,17 @@ Measured (2026-10-25) with both rules on functype-react's source and tests (type
 
 `.orThrow(error)` and `.orThrow((e) => error)` are not reported: the caller chose the error, which is the documented way to throw for a host that needs it (see the decision table above). A bare `.orThrow()` throws a generic error and is reported.
 
+**A value the code already checked is not reported.** After `if (read.isLeft()) return …`, or inside `if (o.isSome()) { … }`, `o.isSome() ? … : …` or `o.isSome() && …`, the call can't throw:
+
+```ts ignore
+if (read.isLeft()) return Left(read.value)
+const row = read.orThrow() // not reported here; prefer-fold's `checkGuards` (on in `recommended`) reports the guard
+```
+
+An `Exit` has more ways to fail than `isFailure()`: it can also have died or been interrupted. So with types on, `if (exit.isFailure()) return …` doesn't count, and `if (!exit.isSuccess()) return …` does.
+
+The check counts only when every path to the call goes through it, and only for a variable that is never reassigned. A property (`this.composer.orThrow()`) or a call (`find().orThrow()`) is still reported, because it can give another value the second time: put it in a `const` first. Measured (2027-01-02) on a private app monorepo with types on: 343 reports became 18.
+
 The rule reports each match with two suggestions — `.getOrElse(() => default)` for value fallback and `.fold(onNone, onSome)` for branch handling. There is no autofix: the correct replacement depends on human judgment about a default value, and `.expect(msg)` would silently lose its argument. Apply a suggestion explicitly in your editor when you know which one fits.
 
 ### `functype/prefer-fold`

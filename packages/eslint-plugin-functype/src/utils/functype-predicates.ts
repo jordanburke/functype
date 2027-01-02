@@ -1,6 +1,7 @@
-import type { SourceCode } from "eslint"
+import type { Rule, SourceCode } from "eslint"
 
 import type { ASTNode } from "../types/ast"
+import { isExitByType } from "./type-aware"
 
 /** Methods on a monadic value that mean "this is the Some/Right/Success path." */
 export const POSITIVE_PREDICATES: ReadonlySet<string> = new Set(["isSome", "isRight", "isSuccess"])
@@ -67,9 +68,17 @@ const isEmptyRead = (node: ASTNode, receiverText: string, sourceCode: SourceCode
  * What `test` evaluating to `outcome` proves about `receiverText`. Looks through `!`, `&&` and `||`:
  * `a && b` being true proves whatever either side proves, `a || b` being false likewise, and the other
  * two cases prove something only when both sides agree. `o.isEmpty` counts as a test for absence.
+ * `isFailure()` being false proves nothing about an `Exit`, which may have died or been interrupted; without
+ * type information an `Exit` can't be told from a `Try`, where it does prove the value is there.
  */
-export const provesWhen = (test: ASTNode, outcome: boolean, receiverText: string, sourceCode: SourceCode): Presence => {
-  const self = (node: ASTNode, value: boolean): Presence => provesWhen(node, value, receiverText, sourceCode)
+export const provesWhen = (
+  test: ASTNode,
+  outcome: boolean,
+  receiverText: string,
+  context: Rule.RuleContext,
+): Presence => {
+  const sourceCode = context.sourceCode
+  const self = (node: ASTNode, value: boolean): Presence => provesWhen(node, value, receiverText, context)
   if (test?.type === "UnaryExpression" && test.operator === "!") return self(test.argument, !outcome)
   if (test?.type === "LogicalExpression" && (test.operator === "&&" || test.operator === "||")) {
     const left = self(test.left, outcome)
@@ -86,6 +95,7 @@ export const provesWhen = (test: ASTNode, outcome: boolean, receiverText: string
         ? true
         : null
   if (isAbsenceTest === null) return null
+  if (predicate?.method === "isFailure" && !outcome && isExitByType(predicate.receiver, context)) return null
   return isAbsenceTest === outcome ? "absent" : "present"
 }
 
