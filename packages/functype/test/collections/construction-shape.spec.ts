@@ -376,8 +376,8 @@ describe("LazyList", () => {
     const tail = LazyList(iterable).tail()
     expect(pulls.count).toBe(0)
     expect(tail.take(2).toArray()).toEqual([1, 2])
-    // take reads one element past what it keeps, so three kept elements cost four pulls.
-    expect(pulls.count).toBe(4)
+    // tail skips one and take reads only what it keeps.
+    expect(pulls.count).toBe(3)
   })
 
   it("map and filter on an infinite LazyList pull nothing until read", () => {

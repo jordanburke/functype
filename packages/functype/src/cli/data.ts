@@ -281,6 +281,7 @@ export const TYPES: Record<string, TypeData> = {
         "LazyList.of(a, b, ...)",
         "LazyList.range(start, end)",
         "LazyList.iterate(seed, f)",
+        "LazyList.unfold(seed, f)",
         "LazyList.generate(f)",
         "LazyList.fromJSON(json)",
       ],

@@ -426,6 +426,33 @@ IO.iterate(
 ); // → IO<never, RepeatExhausted<number>, number> settling on 10
 ```
 
+Use `IO.iterate` to read pages until the last one, keeping what has been read in the state:
+
+```typescript
+type Row = { readonly id: string };
+type Page = { readonly rows: ReadonlyArray<Row>; readonly next?: string };
+declare const fetchPage: (cursor?: string) => IO<never, Error, Page>;
+
+type Pages = {
+  readonly items: List<Row>;
+  readonly cursor?: string;
+  readonly done: boolean;
+};
+const start: Pages = { items: List.empty<Row>(), done: false };
+
+const allRows = IO.iterate(
+  start,
+  ({ items, cursor }): IO<never, Error, Pages> =>
+    fetchPage(cursor).map((page) => ({
+      items: items.concat(List(page.rows)),
+      cursor: page.next,
+      done: page.next === undefined,
+    })),
+  (pages) => pages.done,
+  { max: 100 },
+).map((pages) => pages.items); // IO<never, Error | RepeatExhausted<Pages>, List<Row>>
+```
+
 ## Moving from Task
 
 functype 2.0 deleted `Task`. IO does what it did, except progress reporting and task names, which nothing used.

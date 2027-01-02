@@ -140,6 +140,24 @@ const result = Do(function* () {
 - **Functional Methods**: map, filter, fold, groupBy, and 40+ more
 - **Type-Safe**: Full TypeScript inference for all transformations
 
+## LazyList
+
+`LazyList` has the same operations, run only as elements are pulled, so it can be infinite.
+
+```typescript
+import { LazyList, Option } from "functype";
+
+LazyList.iterate(0, (n) => n + 1)
+  .filter((n) => n % 2 === 0)
+  .take(3)
+  .toArray(); // [0, 2, 4]
+
+// From a state: Some([element, nextState]) to go on, None to end
+LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined)).toArray(); // [1, 2, 4, 8, 16, 32, 64]
+```
+
+Nothing is cached: each traversal starts again from the source and runs the callbacks again. Call `toList()` to keep the result.
+
 ## When to Use List
 
 - Data transformations that need to preserve originals (UI state, historical data)

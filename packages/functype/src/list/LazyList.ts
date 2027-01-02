@@ -17,6 +17,9 @@ import { List } from "./List"
  * LazyList provides lazy evaluation for list operations.
  * Operations are deferred until the list is materialized.
  *
+ * Nothing is cached: each traversal starts again from the source, so callbacks run again. A source that
+ * can itself be read only once, such as a generator object, still gives a list that can be read once.
+ *
  * @example
  * // Basic lazy evaluation
  * const result = LazyList([1, 2, 3, 4, 5])
@@ -130,17 +133,13 @@ const LazyListProto = define<LazyListOf<A>, "_tag" | "source">()("LazyList", {
 
   tail() {
     const { source } = this
-    return wrap(
-      (function* () {
-        const iter = source[Symbol.iterator]()
-        iter.next() // skip first
-        let next = iter.next()
-        while (!next.done) {
-          yield next.value
-          next = iter.next()
-        }
-      })(),
-    )
+    return lazily(function* () {
+      const first = Ref(true)
+      for (const item of source) {
+        if (first.get()) first.set(false)
+        else yield item
+      }
+    })
   },
 
   init() {
@@ -150,121 +149,105 @@ const LazyListProto = define<LazyListOf<A>, "_tag" | "source">()("LazyList", {
 
   map<B extends Type>(f: (a: A) => B): LazyList<B> {
     const { source } = this
-    return wrap(
-      (function* () {
-        for (const item of source) {
-          yield f(item)
-        }
-      })(),
-    )
+    return lazily(function* () {
+      for (const item of source) {
+        yield f(item)
+      }
+    })
   },
 
   flatMap<B extends Type>(f: (a: A) => LazyList<B>): LazyList<B> {
     const { source } = this
-    return wrap(
-      (function* () {
-        for (const item of source) {
-          yield* f(item)
-        }
-      })(),
-    )
+    return lazily(function* () {
+      for (const item of source) {
+        yield* f(item)
+      }
+    })
   },
 
   filter(predicate) {
     const { source } = this
-    return wrap(
-      (function* () {
-        for (const item of source) {
-          if (predicate(item)) {
-            yield item
-          }
+    return lazily(function* () {
+      for (const item of source) {
+        if (predicate(item)) {
+          yield item
         }
-      })(),
-    )
+      }
+    })
   },
 
   take(n) {
     const { source } = this
-    return wrap(
-      (function* () {
-        const counter = Counter(0)
-        for (const item of source) {
-          // `!(count < n)` stops at once for NaN, as List.take does.
-          if (!(counter.get() < n)) break
-          yield item
-          counter.increment()
-        }
-      })(),
-    )
+    return lazily(function* () {
+      // `!(count < n)` stops at once for NaN, as List.take does.
+      if (!(0 < n)) return
+      const counter = Counter(0)
+      for (const item of source) {
+        yield item
+        counter.increment()
+        // Checked before the next pull, so a source with side effects runs for n elements, not n + 1.
+        if (!(counter.get() < n)) break
+      }
+    })
   },
 
   drop(n) {
     const { source } = this
-    return wrap(
-      (function* () {
-        const counter = Counter(0)
-        for (const item of source) {
-          if (counter.get() >= n) {
-            yield item
-          }
-          counter.increment()
+    return lazily(function* () {
+      const counter = Counter(0)
+      for (const item of source) {
+        if (counter.get() >= n) {
+          yield item
         }
-      })(),
-    )
+        counter.increment()
+      }
+    })
   },
 
   takeWhile(predicate) {
     const { source } = this
-    return wrap(
-      (function* () {
-        for (const item of source) {
-          if (!predicate(item)) break
-          yield item
-        }
-      })(),
-    )
+    return lazily(function* () {
+      for (const item of source) {
+        if (!predicate(item)) break
+        yield item
+      }
+    })
   },
 
   dropWhile(predicate) {
     const { source } = this
-    return wrap(
-      (function* () {
-        const dropping = Ref(true)
-        for (const item of source) {
-          if (dropping.get() && predicate(item)) continue
-          dropping.set(false)
-          yield item
-        }
-      })(),
-    )
+    return lazily(function* () {
+      const dropping = Ref(true)
+      for (const item of source) {
+        if (dropping.get() && predicate(item)) continue
+        dropping.set(false)
+        yield item
+      }
+    })
   },
 
   concat<B extends Type>(other: LazyList<B>): LazyList<A | B> {
     const { source } = this
-    return wrap<A | B>(
-      (function* () {
-        yield* source
-        yield* other
-      })(),
-    )
+    return lazily<A | B>(function* () {
+      yield* source
+      yield* other
+    })
   },
 
   zip<B extends Type>(other: LazyList<B>): LazyList<[A, B]> {
     const { source } = this
-    return wrap(
-      (function* () {
-        const iter1 = source[Symbol.iterator]()
-        const iter2 = other[Symbol.iterator]()
+    return lazily(function* () {
+      const iter1 = source[Symbol.iterator]()
+      const iter2 = other[Symbol.iterator]()
 
-        while (true) {
-          const next1 = iter1.next()
-          const next2 = iter2.next()
+      while (true) {
+        const next1 = iter1.next()
+        const next2 = iter2.next()
 
-          if (next1.done || next2.done) break
-          yield [next1.value, next2.value] as [A, B]
-        }
-      })(),
-    )
+        if (next1.done || next2.done) break
+        yield [next1.value, next2.value] as [A, B]
+      }
+    })
   },
 
   // Terminal operations
@@ -334,30 +317,26 @@ const LazyListProto = define<LazyListOf<A>, "_tag" | "source">()("LazyList", {
 
   distinct() {
     const { source } = this
-    return wrap(
-      (function* () {
-        const seen = new globalThis.Set<A>()
-        for (const item of source) {
-          if (!seen.has(item)) {
-            seen.add(item)
-            yield item
-          }
+    return lazily(function* () {
+      const seen = new globalThis.Set<A>()
+      for (const item of source) {
+        if (!seen.has(item)) {
+          seen.add(item)
+          yield item
         }
-      })(),
-    )
+      }
+    })
   },
 
   zipWithIndex() {
     const { source } = this
-    return wrap(
-      (function* () {
-        const counter = Counter(0)
-        for (const item of source) {
-          yield [item, counter.get()] as [A, number]
-          counter.increment()
-        }
-      })(),
-    )
+    return lazily(function* () {
+      const counter = Counter(0)
+      for (const item of source) {
+        yield [item, counter.get()] as [A, number]
+        counter.increment()
+      }
+    })
   },
 
   // Foldable implementation
@@ -431,6 +410,15 @@ const wrap = <A extends Type>(source: Iterable<A>): LazyList<A> => {
 }
 
 /* eslint-enable functional/immutable-data */
+
+/**
+ * Builds a LazyList that calls `generate` afresh for each traversal. Wrapping a generator object
+ * instead would give a list that can be read only once. `generate` is a string key as well because a deep
+ * comparison, such as functype-react's `structuralEq`, skips symbol keys: without it, any two lists
+ * would look equal.
+ */
+const lazily = <A extends Type>(generate: () => Iterator<A>): LazyList<A> =>
+  wrap<A>({ generate, [Symbol.iterator]: generate } as Iterable<A>)
 
 /**
  * Create a LazyList from an iterable
@@ -515,28 +503,49 @@ const LazyListCompanion = {
    *   .toArray() // [0, 1, 1, 2, 3, 5, 8, 13]
    */
   iterate: <A extends Type>(initial: A, f: (a: A) => A): LazyList<A> => {
-    return wrap(
-      (function* () {
-        const current = Ref(initial)
-        while (true) {
-          yield current.get()
-          current.set(f(current.get()))
-        }
-      })(),
-    )
+    return lazily(function* () {
+      const current = Ref(initial)
+      while (true) {
+        yield current.get()
+        current.set(f(current.get()))
+      }
+    })
+  },
+
+  /**
+   * Create a LazyList from a seed: `f` returns `Some([element, nextState])` to go on, or `None` to end.
+   * `f` runs only when an element is pulled, and each traversal starts again from `seed`. If `f` never
+   * returns `None`, the list is infinite. For async steps, use `IO.iterate`.
+   * @example
+   * LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined))
+   *   .toArray() // [1, 2, 4, 8, 16, 32, 64]
+   *
+   * @example
+   * // Walk parent links
+   * LazyList.unfold(Option(node), (next) => next.map((n) => [n, Option(n.parent)]))
+   */
+  unfold: <S, A extends Type>(seed: S, f: (state: S) => Option<readonly [A, S]>): LazyList<A> => {
+    return lazily(function* () {
+      const state = Ref(seed)
+      while (true) {
+        const step = f(state.get())
+        if (step.isNone()) return
+        const [value, next] = step.orThrow()
+        yield value
+        state.set(next)
+      }
+    })
   },
 
   /**
    * Create an infinite LazyList by repeatedly calling a function
    */
   generate: <A extends Type>(f: () => A): LazyList<A> => {
-    return wrap(
-      (function* () {
-        while (true) {
-          yield f()
-        }
-      })(),
-    )
+    return lazily(function* () {
+      while (true) {
+        yield f()
+      }
+    })
   },
 
   /**
@@ -553,59 +562,53 @@ const LazyListCompanion = {
    *   .reduce((a, b) => a + b, 0) // 338350
    */
   range: (start: number, end: number, step = 1): LazyList<number> => {
-    return wrap(
-      (function* () {
-        if (step === 0) throw new Error("Step cannot be zero")
+    return lazily(function* () {
+      if (step === 0) throw new Error("Step cannot be zero")
 
-        const current = Ref(start)
-        if (step > 0) {
-          while (current.get() < end) {
-            yield current.get()
-            current.set(current.get() + step)
-          }
-        } else {
-          while (current.get() > end) {
-            yield current.get()
-            current.set(current.get() + step)
-          }
+      const current = Ref(start)
+      if (step > 0) {
+        while (current.get() < end) {
+          yield current.get()
+          current.set(current.get() + step)
         }
-      })(),
-    )
+      } else {
+        while (current.get() > end) {
+          yield current.get()
+          current.set(current.get() + step)
+        }
+      }
+    })
   },
 
   /**
    * Create a LazyList that repeats a value n times (or infinitely if n is not provided)
    */
   repeat: <A extends Type>(value: A, n?: number): LazyList<A> => {
-    return wrap(
-      (function* () {
-        if (n === undefined) {
-          while (true) yield value
-        } else {
-          const counter = Counter(0)
-          while (counter.get() < n) {
-            yield value
-            counter.increment()
-          }
+    return lazily(function* () {
+      if (n === undefined) {
+        while (true) yield value
+      } else {
+        const counter = Counter(0)
+        while (counter.get() < n) {
+          yield value
+          counter.increment()
         }
-      })(),
-    )
+      }
+    })
   },
 
   /**
    * Create a LazyList that cycles through an iterable infinitely
    */
   cycle: <A extends Type>(iterable: Iterable<A>): LazyList<A> => {
-    return wrap(
-      (function* () {
-        const items = Array.from(iterable)
-        if (items.length === 0) return
+    return lazily(function* () {
+      const items = Array.from(iterable)
+      if (items.length === 0) return
 
-        while (true) {
-          yield* items
-        }
-      })(),
-    )
+      while (true) {
+        yield* items
+      }
+    })
   },
 }
 

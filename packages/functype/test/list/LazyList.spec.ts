@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 import { LazyList } from "@/list"
+import { None, Option, Some } from "@/option"
 
 describe("LazyList", () => {
   describe("creation", () => {
@@ -470,6 +471,114 @@ describe("LazyList", () => {
     it("should handle infinite lists", () => {
       const list = LazyList.iterate(1, (x) => x + 1)
       expect(list.toString()).toBe("LazyList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...)")
+    })
+  })
+
+  describe("reading more than once", () => {
+    const source = [3, 1, 2, 1]
+    const cases: ReadonlyArray<readonly [string, () => LazyList<unknown>]> = [
+      ["map", () => LazyList(source).map((n) => n * 2)],
+      ["flatMap", () => LazyList(source).flatMap((n) => LazyList([n, n]).map((x) => x))],
+      ["filter", () => LazyList(source).filter((n) => n < 3)],
+      ["take", () => LazyList(source).take(2)],
+      ["drop", () => LazyList(source).drop(1)],
+      ["takeWhile", () => LazyList(source).takeWhile((n) => n !== 2)],
+      ["dropWhile", () => LazyList(source).dropWhile((n) => n !== 2)],
+      ["concat", () => LazyList(source).concat(LazyList(source))],
+      ["zip", () => LazyList(source).zip(LazyList(source))],
+      ["tail", () => LazyList(source).tail()],
+      ["init", () => LazyList(source).init()],
+      ["takeRight", () => LazyList(source).takeRight(2)],
+      ["reverse", () => LazyList(source).reverse()],
+      ["distinct", () => LazyList(source).distinct()],
+      ["zipWithIndex", () => LazyList(source).zipWithIndex()],
+      ["iterate", () => LazyList.iterate(1, (n) => n + 1).take(3)],
+      ["generate", () => LazyList.generate(() => 7).take(3)],
+      ["range", () => LazyList.range(0, 4)],
+      ["repeat", () => LazyList.repeat("x", 3)],
+      ["cycle", () => LazyList.cycle([1, 2]).take(5)],
+      ["unfold", () => LazyList.unfold(0, (n) => Option(n < 3 ? [n, n + 1] : undefined))],
+    ]
+
+    it.each(cases)("%s gives the same elements each time", (_name, make) => {
+      const list = make()
+      const first = list.toArray()
+      expect(first.length).toBeGreaterThan(0)
+      expect(list.toArray()).toEqual(first)
+      expect(list.head()).toEqual(first[0])
+      expect(list.count()).toBe(first.length)
+      expect(list.toArray()).toEqual(first)
+    })
+
+    it("starts each traversal apart from any other under way", () => {
+      const list = LazyList.range(0, 3)
+      expect(list.flatMap((a) => list.map((b) => a * 10 + b)).toArray()).toEqual([0, 1, 2, 10, 11, 12, 20, 21, 22])
+    })
+
+    it("can read a generator object once only", () => {
+      const list = LazyList(
+        (function* () {
+          yield 1
+        })(),
+      ).map((n) => n + 1)
+      expect(list.toArray()).toEqual([2])
+      expect(list.toArray()).toEqual([])
+    })
+  })
+
+  describe("unfold", () => {
+    const countdown = (from: number) => LazyList.unfold(from, (n) => Option(n > 0 ? [`n${n}`, n - 1] : undefined))
+
+    it("builds elements from the state until None", () => {
+      expect(countdown(3).toArray()).toEqual(["n3", "n2", "n1"])
+      expect(countdown(0).toArray()).toEqual([])
+      expectTypeOf(countdown(3)).toEqualTypeOf<LazyList<string>>()
+    })
+
+    it("takes an Option as its state", () => {
+      type Folder = { readonly name: string; readonly parent?: Folder }
+      const folder: Folder = { name: "c", parent: { name: "b", parent: { name: "a" } } }
+      const path = LazyList.unfold(Option(folder), (next) => next.map((f) => [f.name, Option(f.parent)]))
+      expect(path.toArray()).toEqual(["c", "b", "a"])
+      expectTypeOf(path).toEqualTypeOf<LazyList<string>>()
+    })
+
+    it("keeps undefined elements", () => {
+      const list = LazyList.unfold<number, undefined>(0, (n) => (n < 2 ? Some([undefined, n + 1]) : None<never>()))
+      expect(list.toArray()).toEqual([undefined, undefined])
+    })
+
+    it("calls the function only for the elements pulled", () => {
+      const step = vi.fn((n: number) => Option<readonly [number, number]>([n, n + 1]))
+      const list = LazyList.unfold(0, step)
+      expect(step).not.toHaveBeenCalled()
+      expect(list.head()).toBe(0)
+      expect(step).toHaveBeenCalledTimes(1)
+      expect(list.take(3).toArray()).toEqual([0, 1, 2])
+      expect(step).toHaveBeenCalledTimes(4)
+    })
+
+    it("throws the function's error at the pull", () => {
+      const list = LazyList.unfold<number, number>(0, (n) => {
+        if (n === 2) throw new Error("step 2")
+        return Option([n, n + 1])
+      })
+      expect(list.take(2).toArray()).toEqual([0, 1])
+      expect(() => list.toArray()).toThrow("step 2")
+    })
+  })
+
+  describe("take", () => {
+    it.each([
+      [0, 0],
+      [-1, 0],
+      [Number.NaN, 0],
+      [2, 2],
+      [2.5, 3],
+    ])("take(%s) pulls %s elements from the source", (n, pulls) => {
+      const next = vi.fn(() => 1)
+      expect(LazyList.generate(next).take(n).count()).toBe(pulls)
+      expect(next).toHaveBeenCalledTimes(pulls)
     })
   })
 })

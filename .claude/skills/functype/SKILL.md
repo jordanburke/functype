@@ -412,7 +412,7 @@ stack.match({
 ### LazyList - Lazy-evaluated List
 
 ```typescript
-import { LazyList } from "functype"
+import { LazyList, Option } from "functype"
 
 // Creation
 LazyList([1, 2, 3])
@@ -423,6 +423,9 @@ LazyList.empty<number>()
 const naturals = LazyList.iterate(0, (n) => n + 1)
 const evens = naturals.filter((n) => n % 2 === 0).take(10)
 
+// From a state: Some([element, nextState]) to go on, None to end
+LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined)).toArray() // [1, 2, 4, 8, 16, 32, 64]
+
 // Operations are deferred until needed
 const result = LazyList(hugeArray)
   .filter((x) => x > 0)
@@ -430,6 +433,8 @@ const result = LazyList(hugeArray)
   .take(5)
   .toArray() // Only processes first 5 matching elements
 ```
+
+Nothing is cached: each traversal starts again from the source and runs the callbacks again. Call `toList()` to keep the result.
 
 ## Do-Notation (Generator Comprehensions)
 

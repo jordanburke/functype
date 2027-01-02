@@ -383,6 +383,20 @@ const firstTenEvens = naturals
   .toArray() // [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]
 ```
 
+`LazyList.unfold(seed, f)` replaces a `while` loop that carries a state: `f` returns `Some([element, nextState])`, or `None` to end.
+
+```typescript
+import { LazyList, Option } from "functype"
+
+type Folder = { readonly name: string; readonly parent?: Folder }
+const folder: Folder = { name: "c", parent: { name: "b", parent: { name: "a" } } }
+
+// The folder's name, then each parent's: List(["c", "b", "a"])
+const path = LazyList.unfold(Option(folder), (next) => next.map((f) => [f.name, Option(f.parent)])).toList()
+```
+
+For async steps, such as reading pages until the last one, thread the state through `IO.iterate`.
+
 ## Builder Patterns
 
 ### Fluent Configuration
