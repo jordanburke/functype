@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+## 2.8.0 - 2027-01-02
+
 - **Fixed: a `LazyList` can be read more than once.** Every list from `map`, `filter`, `take` and the other lazy operations, and from `LazyList.range`, `iterate`, `generate`, `repeat` and `cycle`, could be read only once: `LazyList([1, 2, 3]).map(f)` gave `[]` on its second `toArray()`, and `head()` on `LazyList.range(0, 4)` used up the first element. Now each traversal starts again from the source. **What needs a change:** nothing is cached, so the callbacks run again on a second traversal, where before they saw no elements. If they have side effects or cost much, keep the result with `toList()`. A list over something that can itself be read only once, such as a generator object, still can be read once. In tests, compare `list.toArray()`: `expect(a).toEqual(b)` no longer passes for two derived lists with the same elements, because each holds its own function.
 - **Fixed: `LazyList.take(n)` pulls `n` elements from its source, not `n + 1`.** A source with side effects, such as `LazyList.generate(readLine).take(3)`, no longer runs one extra time.
 - **New: `LazyList.unfold(seed, f)`** builds a list from a state: `f` returns `Some([element, nextState])` to go on, or `None` to end, as in Scala, Effect and fp-ts. `LazyList.unfold(1, (n) => Option(n <= 100 ? [n, n * 2] : undefined))` gives the powers of two up to 64. For async steps, such as reading pages until the last one, use `IO.iterate`.
