@@ -1,5 +1,5 @@
 import type { IOType } from "functype"
-import { InterruptedError, IO } from "functype"
+import { InterruptedError, IO, List, Option, Right } from "functype"
 import { Context, Hono } from "hono"
 import type { ClientResponse, InferResponseType } from "hono/client"
 import { hc } from "hono/client"
@@ -121,6 +121,47 @@ describe("respond", () => {
         ok: () => new Response("x"),
         err: () => typed("never"),
       }))
+  })
+
+  it("doesn't accept a container as the body, which would send its envelope", () => {
+    void ((c: Context) => [
+      // @ts-expect-error an Option isn't a plain body
+      respond(IO.succeed(Option(1)), { ok: (value) => c.json(value, 200), err: () => c.text("never", 500) }),
+      // @ts-expect-error a List isn't a plain body
+      respond(IO.succeed(1), { ok: () => c.json(List([1]), 200), err: () => c.text("never", 500) }),
+      // @ts-expect-error nor in err
+      respond(IO.succeed(1), { ok: () => c.text("x", 200), err: () => c.json(Right(1), 500) }),
+      respond(IO.succeed(1), {
+        // @ts-expect-error nor as one of several responses
+        ok: (n) => (n > 0 ? c.json({ n }, 200) : c.json(Option(n), 404)),
+        err: () => c.text("never", 500),
+      }),
+      // @ts-expect-error nor from a shared mapper
+      createResponder((context: Context, _e: AppError) => context.json(Option(1), 500)),
+    ])
+  })
+
+  it("accepts any other body, in a generic handler too", () => {
+    type Tree = { readonly name: string; readonly children: readonly Tree[] }
+    interface Stored {
+      readonly id: string
+      readonly when: Date
+    }
+    void (<T, O extends object, I extends { readonly id: string }>(
+      c: Context,
+      values: { t: T; o: O; list: readonly I[]; tree: Tree; stored: Stored; record: Record<string, unknown> },
+    ) => {
+      const err = () => c.json({ error: "x" }, 500)
+      return [
+        respond(IO.succeed(values.t), { ok: (data) => c.json({ data }, 200), err }),
+        respond(IO.succeed(values.o), { ok: (data) => c.json(data, 200), err }),
+        respond(IO.succeed(values.list), { ok: (data) => c.json(data, 200), err }),
+        respond(IO.succeed(values.tree), { ok: (data) => c.json(data, 200), err }),
+        respond(IO.succeed(values.stored), { ok: (data) => c.json(data, 200), err }),
+        respond(IO.succeed(values.record), { ok: (data) => c.json(data, 200), err }),
+        respond(IO.succeed(1), { ok: () => c.json(null, 200), err }),
+      ]
+    })
   })
 
   it("responds with ok on a success", async () => {

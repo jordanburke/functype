@@ -128,4 +128,9 @@ export const CHANGES: ReadonlyArray<Change> = [
     fix: "If they have side effects or cost much, keep the result with toList(). In tests, compare list.toArray().",
     search: /\bLazyList(?:\.\w+)?(?:<[^>]*>)?\(/,
   },
+  {
+    since: "2.8.0",
+    title: "functype-hono's respond refuses a functype container as the whole body, and needs Hono 4.10 or later",
+    fix: "tsc reports it. Unwrap it first: fold, getOrElse, orNull, or a List's toArray().",
+  },
 ]
