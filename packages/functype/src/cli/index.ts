@@ -6,6 +6,7 @@
  *   npx functype              # Overview of all types
  *   npx functype <Type>       # Detailed type documentation
  *   npx functype interfaces   # Interface reference
+ *   npx functype doctor [dir] # Check that the lint rules that catch lost errors are running
  *   npx functype --json       # JSON output (works with any command)
  *   npx functype --full       # Full TypeScript interfaces with JSDoc
  */
@@ -14,6 +15,8 @@ import { Match } from "@/conditional"
 import { List } from "@/list"
 import { Option } from "@/option"
 
+import { diagnose, formatFindings, hasProblem } from "./doctor/diagnose"
+import { inspect } from "./doctor/inspect"
 import {
   formatInterfaces,
   formatJson,
@@ -78,6 +81,7 @@ USAGE
   npx functype              Show overview of all types
   npx functype <Type>       Show detailed type documentation
   npx functype interfaces   Show interface reference
+  npx functype doctor [dir] Check that the lint rules that catch lost errors are running (exits 1 if not)
 
 OPTIONS
   --full                    Show full TypeScript interface with JSDoc
@@ -89,6 +93,8 @@ EXAMPLES
   npx functype Option       # Detailed Option documentation
   npx functype either       # Case-insensitive lookup
   npx functype interfaces   # All interface definitions
+  npx functype doctor       # Check this project's functype setup
+  npx functype doctor packages/api # Check one package of a monorepo
   npx functype --json       # Overview as JSON
   npx functype Option --json # Option as JSON
   npx functype Option --full # Full TypeScript interface
@@ -126,6 +132,20 @@ const handleTypeLookup = (command: string, flags: Flags): void =>
     },
   )
 
+/** Check a project's functype setup. Exits 1 on a problem, so CI can run it. */
+const handleDoctor = (target: string, flags: Flags): void => {
+  const inspection = inspect(target)
+  const findings = diagnose(inspection)
+  const ok = !hasProblem(findings)
+  output(
+    flags.json
+      ? formatJson({ directory: inspection.directory, ok, findings })
+      : formatFindings(inspection.directory, findings),
+  )
+  // Not process.exit, which can cut off output still being written to a pipe.
+  if (!ok) process.exitCode = 1
+}
+
 /** Main CLI entry point */
 const main = (): void => {
   const { flags, args } = parseArgs(process.argv)
@@ -145,6 +165,17 @@ const main = (): void => {
     .when(
       () => args.headOption().contains("interfaces"),
       () => output(flags.json ? formatJson(getInterfacesData()) : formatInterfaces()),
+    )
+    .when(
+      () => args.headOption().contains("doctor"),
+      () =>
+        handleDoctor(
+          args
+            .drop(1)
+            .headOption()
+            .getOrElse(() => "."),
+          flags,
+        ),
     )
     .default(() =>
       args.headOption().fold(

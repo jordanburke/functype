@@ -6,6 +6,8 @@ Entries follow [Keep a Changelog](https://keepachangelog.com/) conventions: writ
 
 ## Unreleased
 
+- **New: `npx functype doctor [dir]` checks that functype's safety rules are running.** It asks the project's own ESLint or Oxlint for its resolved config, so it sees through presets. It exits 1 when `no-floating-result`, `no-floating-io`, `no-serialize-container`, `no-uncalled-method`, `no-array-mutation` or `no-container-mutation` is off, only a warning, or missing, or when the rules get no type information and so report nothing. Each problem comes with its fix. Other recommended rules that aren't errors, an older `eslint-plugin-functype`, and a second copy of functype are notes, and don't fail it. `--json` prints the findings for a script. In a monorepo, name the package: `npx functype doctor packages/api`.
+
 ## 2.7.0 - 2026-12-30
 
 - **Fixed: `functype-react` type-checks with React Query 5.108.9.** `useIOInfiniteQuery` now reads its options from the public types for queries with and without initial data. Both keep the result type inferred from `select`.
