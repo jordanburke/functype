@@ -135,7 +135,7 @@ export const CHANGES: ReadonlyArray<Change> = [
   },
   {
     since: "2.8.0",
-    title: "A bare None() is an Option<never>, so a seed or first state that later becomes a Some needs its type",
-    fix: "tsc reports it. Name the type: xs.reduce(f, None<number>()), useState(None<number>()).",
+    title: "A bare None() is an Option<never>, so one in a place that later takes a Some needs its type",
+    fix: "tsc reports it where the Some arrives. Name the type at the None(), in a seed, field, default, array, object, Ref, mock or React state: None<number>().",
   },
 ]

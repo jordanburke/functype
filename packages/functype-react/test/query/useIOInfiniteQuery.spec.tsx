@@ -257,6 +257,12 @@ describe("useIOInfiniteQuery types", () => {
     expectTypeOf<ReturnType<typeof use>["data"]>().toEqualTypeOf<InfiniteData<Page, string | null> | undefined>()
   })
 
+  it("takes a bare None for a one-page query", () => {
+    const use = () =>
+      useIOInfiniteQuery(["one"], ({ pageParam }) => fetchPage(pageParam), { getNextPageParam: () => Option.none() })
+    expectTypeOf<ReturnType<typeof use>["data"]>().toEqualTypeOf<InfiniteData<Page, null> | undefined>()
+  })
+
   it("rejects a page param type that includes null", () => {
     void (() =>
       // @ts-expect-error P can't include null: None already means "no more pages"

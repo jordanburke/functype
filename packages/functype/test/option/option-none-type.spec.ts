@@ -4,7 +4,7 @@
  */
 import { describe, expect, expectTypeOf, it } from "vitest"
 
-import { List, None, Option, Some } from "@/index"
+import { List, None, Option, Ref, Some } from "@/index"
 
 describe("a bare None()", () => {
   it("is an Option<never>", () => {
@@ -38,7 +38,12 @@ describe("a bare None()", () => {
     expect(none.orElse(() => Some(1)).contains(1)).toBe(true)
   })
 
-  it("needs its type as a seed that becomes a Some", () => {
+  it("needs its type in a place that later takes a Some", () => {
+    const state = Ref(None<number>())
+    state.set(Some(1))
+    expect(state.get().contains(1)).toBe(true)
+    // @ts-expect-error Some(1) isn't an Option<never>
+    Ref(None()).set(Some(1))
     const last = List([1, 2]).foldLeft(None<number>())((_, n) => Some(n))
     expect(last.contains(2)).toBe(true)
     // @ts-expect-error Some(n) isn't an Option<never>

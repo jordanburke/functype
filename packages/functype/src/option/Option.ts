@@ -511,8 +511,8 @@ const NONE: Option<never> = (() => {
  * Creates a None variant of Option representing absence of a value.
  *
  * A bare `None()` is an `Option<never>`, which fits any Option: `ok ? Some(1) : None()` is an `Option<number>`.
- * Name the type for a value that starts as None and becomes a Some, such as a fold's seed or a hook's first
- * state: `None<number>()`.
+ * Name the type in a place that later takes a Some, such as a fold's seed, a field or a hook's first state:
+ * `None<number>()`.
  * @returns The None value
  * @typeParam T - The type that would be contained if this was a Some
  */

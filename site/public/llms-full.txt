@@ -1556,6 +1556,8 @@ none.orNull(); // null
 | `Option.from(value)` | Same as constructor                   |
 | `Option.none()`      | Create None explicitly                |
 
+A bare `Option.none()` or `None()` fits any Option, so `ok ? Some(1) : None()` is an `Option<number>`. Name the type in a place that later takes a `Some`, such as a fold's seed or a hook's first state: `None<number>()`.
+
 ## Transformations
 
 ```typescript
