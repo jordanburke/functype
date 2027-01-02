@@ -10,5 +10,11 @@
   },
   "chains": {
     "validate": ["format", "lint", "compile", "test", "build", "size:check", "format:check"]
+  },
+  "lint": {
+    "tool": "eslint"
+  },
+  "format": {
+    "tool": "prettier"
   }
 }

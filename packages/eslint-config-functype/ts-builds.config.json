@@ -1,9 +1,13 @@
 {
   "srcDir": "./src",
   "lint": {
-    "useProjectEslint": true
+    "useProjectEslint": true,
+    "tool": "eslint"
   },
   "chains": {
     "validate": ["format", "lint", "typecheck", "build"]
+  },
+  "format": {
+    "tool": "prettier"
   }
 }

@@ -45,7 +45,7 @@
     "eslint-config-prettier": "^10.2.0",
     "functype": "workspace:^",
     "hono": "4.13.26",
-    "ts-builds": "^5.0.0",
+    "ts-builds": "^5.4.0",
     "tsdown": "^0.23.12",
     "vitest": "^5.1.2"
   },
