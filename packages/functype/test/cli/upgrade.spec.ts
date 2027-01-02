@@ -71,9 +71,11 @@ describe("the table of changes", () => {
     expect(search?.test(fine)).toBe(false)
   })
 
-  it("stays quick on a long run of spaces", { timeout: 1_000 }, () => {
-    const spaces = " ".repeat(60_000)
-    for (const { search } of CHANGES) for (const start of ["IO.async(", "try:", ".head"]) search?.test(start + spaces)
+  it("stays quick on a long line that never closes what it opens", { timeout: 2_000 }, () => {
+    const starts = ["IO.async(", "try:", ".head"].map((start) => start + " ".repeat(60_000))
+    const repeated = ["const{getOrElse,", "IO.async<", "fromPromiseEither<", "LazyList<", "a.b."]
+    const lines = [...starts, ...repeated.map((text) => text.repeat(40_000)), `const{${"getOrElse,".repeat(40_000)}`]
+    for (const { search } of CHANGES) for (const line of lines) search?.test(line)
   })
 
   it("has a sample for every search", () => {
