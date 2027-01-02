@@ -19,7 +19,7 @@ How to move a codebase from functype 1.x to 2.0: what the compiler finds for you
   - Check each one has a 2.x release. A `^1` peer range flags the mismatch: npm refuses the install, and pnpm warns (run `pnpm peers check`).
   - Add a test that runs each library's main calls against the functype you install.
 - **Check command-line tools built on functype 1.** A workspace that overrides `functype` to 2.0 gives functype 2 to every tool installed in it. A 1.x tool then crashes on import, with `SyntaxError: The requested module 'functype' does not provide an export named 'Ok'`; in CI that can look like a step failing in one second with no output. Run it with `npx`, or outside the workspace, until it has a 2.x release.
-- **There is no codemod yet.** A type-aware upgrade tool is planned for after 2.0. Until then, the compiler and the lists below are the guide.
+- **There is no codemod, but there is a report.** From 2.8.0, `npx functype upgrade --from 1.27.2` lists what changed since that version, and the lines in your project that each silent change may affect. It reads text, not types, so some lines will be fine, and it changes nothing.
 
 ## Step 1: fix what the compiler reports
 

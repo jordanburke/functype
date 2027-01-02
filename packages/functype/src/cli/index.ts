@@ -7,6 +7,7 @@
  *   npx functype <Type>       # Detailed type documentation
  *   npx functype interfaces   # Interface reference
  *   npx functype doctor [dir] # Check that the lint rules that catch lost errors are running
+ *   npx functype upgrade --from 2.3.0 [dir] # List what changed since, and where to look
  *   npx functype --json       # JSON output (works with any command)
  *   npx functype --full       # Full TypeScript interfaces with JSDoc
  */
@@ -28,12 +29,15 @@ import {
   getType,
 } from "./formatters"
 import { FULL_INTERFACES } from "./full-interfaces"
+import { formatReport, parseVersion, report } from "./upgrade/report"
 
 /** CLI flags parsed from arguments */
 interface Flags {
   json: boolean
   full: boolean
   help: boolean
+  /** The version after `--from`, for `upgrade`. */
+  from: Option<string>
 }
 
 /** Parse CLI arguments into flags and filtered args */
@@ -43,12 +47,16 @@ const parseArgs = (
   flags: Flags
   args: List<string>
 } => {
-  const rawArgs = List(argv.slice(2))
+  const allArgs = List(argv.slice(2))
+  const from = allArgs.indexOf("--from")
+  // `--from 2.3.0` takes the next argument, so that one isn't a command or a directory.
+  const rawArgs = from === -1 ? allArgs : allArgs.removeAt(from + 1)
   return {
     flags: {
       json: rawArgs.contains("--json"),
       full: rawArgs.contains("--full"),
       help: rawArgs.exists((a) => a === "--help" || a === "-h"),
+      from: from === -1 ? Option.none() : allArgs.get(from + 1),
     },
     args: rawArgs.filter((a) => !a.startsWith("--") && a !== "-h"),
   }
@@ -82,6 +90,8 @@ USAGE
   npx functype <Type>       Show detailed type documentation
   npx functype interfaces   Show interface reference
   npx functype doctor [dir] Check that the lint rules that catch lost errors are running (exits 1 if not)
+  npx functype upgrade --from <version> [dir]
+                            List what changed since that version, and the lines to look at
 
 OPTIONS
   --full                    Show full TypeScript interface with JSDoc
@@ -95,6 +105,7 @@ EXAMPLES
   npx functype interfaces   # All interface definitions
   npx functype doctor       # Check this project's functype setup
   npx functype doctor packages/api # Check one package of a monorepo
+  npx functype upgrade --from 2.3.0 # After an upgrade from 2.3.0: what to check
   npx functype --json       # Overview as JSON
   npx functype Option --json # Option as JSON
   npx functype Option --full # Full TypeScript interface
@@ -146,6 +157,26 @@ const handleDoctor = (target: string, flags: Flags): void => {
   if (!ok) process.exitCode = 1
 }
 
+/** Lists what an upgrade changed. Exits 0 whatever it finds: a line worth a look isn't an error. */
+const handleUpgrade = (target: string, flags: Flags): void =>
+  flags.from.flatMap(parseVersion).fold(
+    () => {
+      console.error("Name the version you upgraded from: npx functype upgrade --from 2.3.0")
+      process.exitCode = 1
+    },
+    (from) => {
+      const result = report(target, from)
+      output(flags.json ? formatJson(result) : formatReport(result))
+    },
+  )
+
+/** The directory after a command, or the current one. */
+const targetOf = (args: List<string>): string =>
+  args
+    .drop(1)
+    .headOption()
+    .getOrElse(() => ".")
+
 /** Main CLI entry point */
 const main = (): void => {
   const { flags, args } = parseArgs(process.argv)
@@ -168,14 +199,11 @@ const main = (): void => {
     )
     .when(
       () => args.headOption().contains("doctor"),
-      () =>
-        handleDoctor(
-          args
-            .drop(1)
-            .headOption()
-            .getOrElse(() => "."),
-          flags,
-        ),
+      () => handleDoctor(targetOf(args), flags),
+    )
+    .when(
+      () => args.headOption().contains("upgrade"),
+      () => handleUpgrade(targetOf(args), flags),
     )
     .default(() =>
       args.headOption().fold(
