@@ -4,6 +4,8 @@ export type ValidationDiagnostic = {
   message: string
   code: number
   severity: "error" | "warning"
+  /** What functype calls a method it doesn't have under this name, such as `orThrow()` for `unwrap`. */
+  hint?: string
 }
 
 /** A finding from eslint-plugin-functype's `recommended` preset. */
