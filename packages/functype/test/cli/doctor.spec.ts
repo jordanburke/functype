@@ -248,6 +248,17 @@ describe("inspect", () => {
     expect(groupsIn()[0]?.files).toEqual(["src/a.ts", "src/b.ts", "src/e.mts", "src/f.tsx"])
   })
 
+  it("skips build output at the top of a package, but not folders with those names in src", () => {
+    linter("oxlint", printing(oxlintConfig))
+    write("oxlint.config.ts", "")
+    write("lib/out.ts", "")
+    write("src/lib/c.ts", "")
+    expect(groupsIn()[0]?.files).toEqual(["src/a.ts", "src/b.ts", "src/lib/c.ts"])
+    rmSync(join(state.dir, "src"), { recursive: true })
+    write("app/d.ts", "")
+    expect(groupsIn()[0]?.files).toEqual(["app/d.ts"])
+  })
+
   it("lets functype's own package check itself", () => {
     write("package.json", { name: "functype", version: "9.9.9" })
     expect(inspect(state.dir).functypeVersion).toBe("9.9.9")
@@ -263,6 +274,7 @@ describe("inspect", () => {
          rules: { "no-floating-result": rule },
        }
        console.log("noise a config may print")
+       process.stdout.write("and more")
        const on = { "functype/no-floating-result": "error" }
        export default [
          { files: ["**/*.ts"], plugins: { functype }, rules: on, languageOptions: { parserOptions: { projectService: true } } },
@@ -292,6 +304,8 @@ describe("inspect", () => {
       "src/old/d.ts",
       "src/old/deep/e.ts",
       "web/f.ts",
+      "src/[id]/g.ts",
+      "src/lib/h.ts",
     ]
     /** The files Oxlint reports `debugger` in, which every file has. */
     const reported = (config: object): ReadonlyArray<string> => {
@@ -321,6 +335,16 @@ describe("inspect", () => {
       "app/src/?.ts",
       "./app/src/**",
       "**/[ab].ts",
+      "**/[!ab].ts",
+      "app/src/**.ts",
+      "app/src**",
+      "!app/src/**",
+      "!*.ts",
+      "app/src/\\[id\\]/*.ts",
+      "{app,other}/web/**",
+      "/app/src/**",
+      "app/src/",
+      "app/src",
     ])("matches the same files for an override on %s", (glob) => {
       const expected = reported({
         rules: { "no-debugger": "off" },
@@ -337,6 +361,12 @@ describe("inspect", () => {
       [["*.tsx"]],
       [["app/src/*.ts"]],
       [["**/*.ts", "!app/web/f.ts"]],
+      [["./app/src"]],
+      [["*.ts/"]],
+      [["app/src/**.ts"]],
+      [["app/src/\\[id\\]"]],
+      [["**/lib"]],
+      [["\\a.ts"]],
     ])("ignores the same files for %j", (patterns) => {
       const expected = reported({ rules: { "no-debugger": "error" }, ignorePatterns: patterns })
       expect(files.filter((file) => !isIgnored(patterns, `app/${file}`))).toEqual(expected)

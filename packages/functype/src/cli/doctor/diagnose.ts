@@ -129,8 +129,9 @@ const gaps = (groups: ReadonlyArray<FileGroup>, rules: ReadonlyArray<string>): R
 const safetyFindings = (config: LintConfig, outdated: boolean): ReadonlyArray<Finding> => {
   const found = gaps(config.groups, SAFETY_RULES)
   if (found.length === 0) {
-    const files = count(allFiles(config.groups).length)
-    return [{ level: "ok", message: `All ${SAFETY_RULES.length} safety rules are errors (${files} checked)` }]
+    const files = allFiles(config.groups)
+    const scope = `${count(files.length)} checked${files.every((file) => file.startsWith("src/")) ? " in src" : ""}`
+    return [{ level: "ok", message: `All ${SAFETY_RULES.length} safety rules are errors (${scope})` }]
   }
   return found.map(({ severity, rules, where: place }) => {
     const fix = `Set ${rules.length === 1 ? "it" : "each"} to "error" for those files in the ${config.tool} config.`

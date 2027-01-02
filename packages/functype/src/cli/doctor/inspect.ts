@@ -182,7 +182,9 @@ const nearestConfig = (directory: string, configNames: ReadonlyArray<string>): s
     .flatMap((candidate) => configNames.map((name) => join(candidate, name)))
     .find((file) => existsSync(file))
 
-const SKIPPED_DIRECTORIES = ["node_modules", "dist", "lib", "build", "coverage", "test", "tests", "__tests__"]
+const TEST_DIRECTORIES = ["test", "tests", "__tests__"]
+/** Build output at a package's top level. Under `src` these names hold source. */
+const OUTPUT_DIRECTORIES = ["dist", "lib", "build", "coverage"]
 
 const readDirectory = (directory: string) =>
   Try(() => readdirSync(directory, { withFileTypes: true })).fold(
@@ -194,7 +196,7 @@ const readDirectory = (directory: string) =>
  * TypeScript source files under `directory`. Leaves out tests, config files and declarations, whose rules differ,
  * and packages nested inside this one, which are checked on their own.
  */
-const filesUnder = (directory: string): ReadonlyArray<string> =>
+const filesUnder = (directory: string, skipped: ReadonlyArray<string> = []): ReadonlyArray<string> =>
   readDirectory(directory).flatMap((entry) => {
     const path = join(directory, entry.name)
     if (entry.isFile()) {
@@ -204,7 +206,9 @@ const filesUnder = (directory: string): ReadonlyArray<string> =>
     const isSkipped =
       !entry.isDirectory() ||
       entry.name.startsWith(".") ||
-      SKIPPED_DIRECTORIES.includes(entry.name) ||
+      entry.name === "node_modules" ||
+      TEST_DIRECTORIES.includes(entry.name) ||
+      skipped.includes(entry.name) ||
       existsSync(join(path, "package.json"))
     return isSkipped ? [] : filesUnder(path)
   })
@@ -212,7 +216,7 @@ const filesUnder = (directory: string): ReadonlyArray<string> =>
 /** `src` when it has source files, else the whole package. */
 const sourceFiles = (directory: string): ReadonlyArray<string> => {
   const inSrc = filesUnder(join(directory, "src"))
-  return inSrc.length > 0 ? inSrc : filesUnder(directory)
+  return inSrc.length > 0 ? inSrc : filesUnder(directory, OUTPUT_DIRECTORIES)
 }
 
 const slashed = (path: string): string => path.split(sep).join("/")
@@ -260,7 +264,9 @@ const inspectOxlint = (directory: string, files: ReadonlyArray<string>): LintCon
 const ESLINT_SCRIPT = `
 import { readFileSync } from "node:fs"
 const { api, cwd, files } = JSON.parse(readFileSync(0, "utf8"))
-console.log = console.info = console.error
+// A config may print, and only the answer may reach stdout.
+const write = process.stdout.write.bind(process.stdout)
+process.stdout.write = () => true
 const loaded = await import(api)
 const ESLint = loaded.ESLint ?? loaded.default.ESLint
 const eslint = new ESLint({ cwd })
@@ -278,7 +284,7 @@ for (const file of files) {
   }
   placed.push([file, seen.get(config)])
 }
-process.stdout.write(JSON.stringify({ configs, placed }))
+write(JSON.stringify({ configs, placed }))
 `
 
 const inspectEslint = (directory: string, files: ReadonlyArray<string>): LintConfig | LintFailure =>
