@@ -2,6 +2,7 @@ import type { Rule } from "eslint"
 
 import type { ASTNode } from "../types/ast"
 import { INTEROP_TAG, isInsideTaggedDeclaration } from "../utils/boundary-tags"
+import { isCheckedValue } from "../utils/checked-value"
 import { isTestFile } from "../utils/test-file"
 import { isExtractableByType } from "../utils/type-aware"
 
@@ -115,6 +116,8 @@ const rule: Rule.RuleModule = {
         if (!unsafeMethods.includes(methodName)) return
         if (isChosenErrorThrow(methodName, node)) return
         if (allowInteropMarker && isInsideTaggedDeclaration(node, INTEROP_TAG, context.sourceCode)) return
+        // Checked first, so it can't throw. Branching before unwrapping is prefer-fold's concern.
+        if (isCheckedValue(node.callee.object, context.sourceCode)) return
 
         // With type information, the receiver's type decides: no name guessing, so `missing.orThrow()`
         // on an Option is reported and `options.get("k")` on a native Map is not. Without it, fall
