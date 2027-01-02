@@ -437,8 +437,8 @@ importers:
         specifier: workspace:^
         version: link:../functype
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 5.0.7
+        version: 5.0.7
       ts-builds:
         specifier: ^5.4.0
         version: 5.4.0(887ec62a59d081c0732a5398e68ee3fd)
@@ -3472,12 +3472,8 @@ packages:
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
 
-  hono@4.13.26:
-    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
-    engines: {node: '>=16.9.0'}
-
-  hono@5.0.3:
-    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+  hono@5.0.7:
+    resolution: {integrity: sha512-YZ0M/t5liB3gN9ik2qzVucEixBVRT/Yv3RL4WrQH+LHD1Bkxk3GKaHJ+eAj+4LtLq+2rA1Ce2tsaO2pNW3e5nQ==}
     engines: {node: '>=22.12.0'}
 
   hookable@6.1.2:
@@ -5487,9 +5483,9 @@ snapshots:
       '@shikijs/types': 3.23.0
       '@shikijs/vscode-textmate': 10.1.0
 
-  '@hono/node-server@2.1.11(hono@5.0.3)':
+  '@hono/node-server@2.1.11(hono@5.0.7)':
     dependencies:
-      hono: 5.0.3
+      hono: 5.0.7
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -7559,9 +7555,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
 
-  hono@4.13.26: {}
-
-  hono@5.0.3: {}
+  hono@5.0.7: {}
 
   hookable@6.1.2: {}
 
@@ -8318,12 +8312,12 @@ snapshots:
 
   somamcp@2.18.0(@opentelemetry/api@1.9.1):
     dependencies:
-      '@hono/node-server': 2.1.11(hono@5.0.3)
+      '@hono/node-server': 2.1.11(hono@5.0.7)
       '@modelcontextprotocol/client': 2.5.0
       '@modelcontextprotocol/server': 2.5.0
       functype: 2.6.0
       functype-log: 2.6.0(functype@2.6.0)
-      hono: 5.0.3
+      hono: 5.0.7
       zod: 4.6.7
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
