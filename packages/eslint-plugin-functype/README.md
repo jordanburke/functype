@@ -462,8 +462,10 @@ Measured (2026-10-25) with both rules on functype-react's source and tests (type
 
 ```ts ignore
 if (read.isLeft()) return Left(read.value)
-const row = read.orThrow() // not reported here; prefer-fold reports the guard
+const row = read.orThrow() // not reported here; prefer-fold's `checkGuards` (on in `recommended`) reports the guard
 ```
+
+An `Exit` has more ways to fail than `isFailure()`: it can also have died or been interrupted. So with types on, `if (exit.isFailure()) return …` doesn't count, and `if (!exit.isSuccess()) return …` does.
 
 The check counts only when every path to the call goes through it, and only for a variable that is never reassigned. A property (`this.composer.orThrow()`) or a call (`find().orThrow()`) is still reported, because it can give another value the second time: put it in a `const` first. Measured (2027-01-02) on a private app monorepo with types on: 343 reports became 18.
 

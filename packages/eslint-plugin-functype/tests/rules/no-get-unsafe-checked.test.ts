@@ -38,9 +38,20 @@ const reported = (name: string, code: string, receiver = "result", method = "orT
 describe("no-get-unsafe: a value the code already checked", () => {
   ruleTester.run("no-get-unsafe", rule, {
     valid: [
+      allowed(
+        "continue to an outer loop",
+        "outer: for (const a of other) { for (const result of a) { if (result.isNone()) continue outer; use(result.orThrow()) } }",
+      ),
+      allowed("without types, isFailure reads as a Try's", "if (result.isFailure()) return 1; return result.orThrow()"),
+      allowed("in a switch case", "switch (flag) { case 1: if (result.isNone()) return 1; use(result.orThrow()) }"),
+      allowed("as what a switch tests", "if (result.isNone()) return 1; switch (result.orThrow()) { case 1: log() }"),
+      {
+        name: "at the top level",
+        code: "const maybe = mk(); if (maybe.isNone()) throw new Error('x'); use(maybe.orThrow())",
+      },
       allowed("early return on Left", "if (result.isLeft()) return result; return result.orThrow()"),
       allowed("early return in a block", "if (result.isNone()) { log(); return 1 } const v = result.orThrow()"),
-      allowed("early throw on Failure", "if (result.isFailure()) throw new Error('x'); return result.orThrow()"),
+      allowed("early throw unless Success", "if (!result.isSuccess()) throw new Error('x'); return result.orThrow()"),
       allowed("negated success check", "if (!result.isSome()) return 1; return result.orThrow()"),
       allowed("Option's isEmpty property", "if (result.isEmpty) return 1; return result.orThrow()"),
       allowed("one side of ||", "if (flag || result.isNone()) return 1; return result.orThrow()"),
@@ -73,6 +84,21 @@ describe("no-get-unsafe: a value the code already checked", () => {
       ),
     ],
     invalid: [
+      reported("left of the &&", fn("return result.orThrow() && result.isSome()")),
+      reported("in the test itself", fn("if (result.orThrow() && result.isSome()) log()")),
+      reported("right of ??", fn("return result.isNone() ?? result.orThrow()")),
+      reported(
+        "another switch case",
+        fn("switch (flag) { case 1: if (result.isNone()) return 1; break; case 2: return result.orThrow() }"),
+      ),
+      reported(
+        "an import can change",
+        'import { result } from "./state"; export function f() { if (result.isNone()) return 1; bump(); return result.orThrow() }',
+      ),
+      reported(
+        "a var in a loop, read by a later callback",
+        "function f(xs, cbs) { for (var result of xs) { if (result.isNone()) continue; cbs.push(() => result.orThrow()) } }",
+      ),
       reported("no check", fn("return result.orThrow()")),
       reported("the check is on another value", fn("if (other.isLeft()) return 1; return result.orThrow()")),
       reported("the check doesn't exit", fn("if (result.isLeft()) { log() } return result.orThrow()")),
@@ -126,11 +152,29 @@ describe("no-get-unsafe: a value the code already checked", () => {
     valid: [
       {
         ...typed,
+        name: "a Try that isn't a Failure is a Success",
+        code: 'import { type Try } from "functype"; export const f = (read: Try<number>): number => { if (read.isFailure()) return 0; return read.orThrow() }',
+      },
+      {
+        ...typed,
+        name: "an Exit checked with isSuccess",
+        code: 'import { type Exit } from "functype"; export const f = (exit: Exit<string, number>): number => { if (!exit.isSuccess()) return 0; return exit.orThrow() }',
+      },
+      {
+        ...typed,
         name: "checked Either under any name",
         code: 'import { Either } from "functype"; export const f = (read: Either<string, number>): number => { if (read.isLeft()) return 0; return read.orThrow() }',
       },
     ],
     invalid: [
+      {
+        ...reported(
+          "an Exit that isn't a Failure may be a Die or Interrupted",
+          'import { type Exit } from "functype"; export const f = (exit: Exit<string, number>): number => { if (exit.isFailure()) return 0; return exit.orThrow() }',
+          "exit",
+        ),
+        ...typed,
+      },
       {
         ...reported(
           "unchecked Either under any name",

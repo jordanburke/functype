@@ -117,7 +117,7 @@ const rule: Rule.RuleModule = {
         if (isChosenErrorThrow(methodName, node)) return
         if (allowInteropMarker && isInsideTaggedDeclaration(node, INTEROP_TAG, context.sourceCode)) return
         // Checked first, so it can't throw. Branching before unwrapping is prefer-fold's concern.
-        if (isCheckedValue(node.callee.object, context.sourceCode)) return
+        if (isCheckedValue(node.callee.object, context)) return
 
         // With type information, the receiver's type decides: no name guessing, so `missing.orThrow()`
         // on an Option is reported and `options.get("k")` on a native Map is not. Without it, fall

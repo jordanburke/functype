@@ -1,20 +1,16 @@
-import type { SourceCode } from "eslint"
+import type { Rule, Scope } from "eslint"
 
 import type { ASTNode } from "../types/ast"
 import { provesWhen } from "./functype-predicates"
 
-/**
- * Does control never reach the statement after this one? A labeled `break` or `continue` may land right
- * there, so it doesn't count.
- */
+/** Does control never reach the statement after this one? */
 const alwaysExits = (statement: ASTNode | null | undefined): boolean => {
   switch (statement?.type) {
     case "ReturnStatement":
     case "ThrowStatement":
-      return true
     case "BreakStatement":
     case "ContinueStatement":
-      return !statement.label
+      return true
     case "BlockStatement":
       return (statement.body as ReadonlyArray<ASTNode>).some(alwaysExits)
     case "IfStatement":
@@ -32,6 +28,24 @@ const statementsOf = (node: ASTNode): ReadonlyArray<ASTNode> =>
       ? node.consequent
       : []
 
+/** The variable a name refers to. A scope that starts at the name's own statement may not list it, so look up. */
+const resolve = (identifier: ASTNode, scope: Scope.Scope | null): Scope.Variable | null =>
+  scope === null
+    ? null
+    : (scope.references.find((reference) => reference.identifier === (identifier as unknown))?.resolved ??
+      resolve(identifier, scope.upper))
+
+/**
+ * Can this variable hold only one value, from declaration on? An import can change in its own module, and a
+ * `var` in a loop is one variable that every round writes again.
+ */
+const neverChanges = (variable: Scope.Variable): boolean => {
+  const definition = variable.defs[0]
+  if (variable.defs.length !== 1 || definition?.type === "ImportBinding") return false
+  if (definition?.type === "Variable" && definition.parent?.kind === "var") return false
+  return !variable.references.some((reference) => reference.isWrite() && !reference.init)
+}
+
 /**
  * Has the code already checked that `receiver` holds a value, on every path that reaches it?
  * `if (e.isLeft()) return …; e.orThrow()` and `o.isSome() ? o.orThrow() : …` both have.
@@ -40,16 +54,13 @@ const statementsOf = (node: ASTNode): ReadonlyArray<ASTNode> =>
  * give a different value the second time. functype values don't change, so the check then holds for good,
  * callbacks included. A function declaration is the exception: it's hoisted, so it can run before the check.
  */
-export const isCheckedValue = (receiver: ASTNode, sourceCode: SourceCode): boolean => {
+export const isCheckedValue = (receiver: ASTNode, context: Rule.RuleContext): boolean => {
   if (receiver.type !== "Identifier") return false
-  const variable = sourceCode
-    .getScope(receiver as never)
-    .references.find((reference) => reference.identifier === (receiver as unknown))?.resolved
-  if (variable?.defs.length !== 1) return false
-  if (variable.references.some((reference) => reference.isWrite() && !reference.init)) return false
+  const variable = resolve(receiver, context.sourceCode.getScope(receiver as never))
+  if (variable === null || !neverChanges(variable)) return false
 
   const name = receiver.name as string
-  const proves = (test: ASTNode, outcome: boolean): boolean => provesWhen(test, outcome, name, sourceCode) === "present"
+  const proves = (test: ASTNode, outcome: boolean): boolean => provesWhen(test, outcome, name, context) === "present"
 
   /** Does getting past `statement` prove the value is there? */
   const provesAfter = (statement: ASTNode): boolean =>
